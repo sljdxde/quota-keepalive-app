@@ -13,7 +13,7 @@ import (
 
 func serverPayload(t *testing.T) []byte {
 	t.Helper()
-	return flattenJSON(t, validFlattenTable())
+	return []byte(sampleMarkdown)
 }
 
 func TestFetchScoreHonestUAAndDecodes(t *testing.T) {
@@ -30,7 +30,7 @@ func TestFetchScoreHonestUAAndDecodes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Fetch: %v", err)
 	}
-	if len(snapshot.Deals) != 1 || snapshot.Deals[0].ID != "minimax-daily-400" {
+	if len(snapshot.Deals) != 6 || snapshot.Deals[0].Provider != "MiniMax" {
 		t.Fatalf("解码结果异常: %+v", snapshot.Deals)
 	}
 	if snapshot.FetchedAt.IsZero() {
@@ -63,6 +63,27 @@ func TestFetchReportsUpstreamErrors(t *testing.T) {
 	}
 }
 
+// 上游会返回 JSON 错误体说明「请改用开放入口」，这个指引要透传给用户，
+// 否则只剩一个看不懂的 403。
+func TestFetchSurfacesUpstreamHint(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"error":"use_open_interfaces","message":"请改用开放入口：https://aihot.news/free-tokens.md"}`))
+	}))
+	defer server.Close()
+	_, err := Fetch(context.Background(), server.Client(), server.URL)
+	if err == nil {
+		t.Fatal("403 应报错")
+	}
+	if !strings.Contains(err.Error(), "403") {
+		t.Fatalf("err = %v，want 含 403", err)
+	}
+	if !strings.Contains(err.Error(), "请改用开放入口") {
+		t.Fatalf("上游提示未透传: %v", err)
+	}
+}
+
 func TestServiceCachesAndRefreshes(t *testing.T) {
 	var hits int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -74,7 +95,7 @@ func TestServiceCachesAndRefreshes(t *testing.T) {
 	service := &Service{URL: server.URL, TTL: time.Hour, Client: server.Client()}
 	for i := 0; i < 3; i++ {
 		snapshot, stale, err := service.Get(context.Background())
-		if err != nil || stale || len(snapshot.Deals) != 1 {
+		if err != nil || stale || len(snapshot.Deals) != 6 {
 			t.Fatalf("第 %d 次 Get: snapshot=%+v stale=%v err=%v", i, snapshot, stale, err)
 		}
 	}
@@ -102,7 +123,7 @@ func TestServiceFallsBackToStaleSnapshot(t *testing.T) {
 
 	service := &Service{URL: server.URL, TTL: 0, Client: server.Client()}
 	first, stale, err := service.Get(context.Background())
-	if err != nil || stale || len(first.Deals) != 1 {
+	if err != nil || stale || len(first.Deals) != 6 {
 		t.Fatalf("首次 Get 失败: %v stale=%v", err, stale)
 	}
 	fail.Store(true)

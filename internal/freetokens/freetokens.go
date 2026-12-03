@@ -9,16 +9,24 @@ package freetokens
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 )
 
-// DataURL 是 AIHOT 公开的免费额度数据地址（turbo-stream flatten 编码）。
-const DataURL = "https://aihot.news/free-tokens.data"
+// DataURL 是 AIHOT 公开的免费额度数据地址（Markdown 版）。
+//
+// 历史上还有 https://aihot.news/free-tokens.data（turbo-stream flatten JSON），
+// 但上游在 2026-11-30 前后改了策略：网页自用的数据不再给程序批量读取，
+// 对该地址请求一律返回 403 并要求改用开放入口。Token 羊毛只提供了 Markdown
+// 版，没有对应的 JSON 接口，因此数据源改成 .md 并按 Markdown 解析
+// （见 markdown.go）。turbo 解码器保留在 turbo.go，供旧数据格式回退使用。
+const DataURL = "https://aihot.news/free-tokens.md"
 
 // userAgent 使用诚实 UA，不伪装成浏览器（与参考实现一致）。
 const userAgent = "QuotaKeepalive/0.1 (+local desktop app; free-tokens)"
@@ -76,7 +84,7 @@ type Snapshot struct {
 	FetchedAt time.Time `json:"-"`
 }
 
-// Fetch 拉取并解码 AIHOT 数据。client 为空时用带 15s 超时的默认 client。
+// Fetch 拉取并解析 AIHOT 数据。client 为空时用带 15s 超时的默认 client。
 func Fetch(ctx context.Context, client *http.Client, url string) (Snapshot, error) {
 	if url == "" {
 		url = DataURL
@@ -96,18 +104,39 @@ func Fetch(ctx context.Context, client *http.Client, url string) (Snapshot, erro
 	}
 	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode != http.StatusOK {
-		return Snapshot{}, fmt.Errorf("AIHOT %d %s", response.StatusCode, http.StatusText(response.StatusCode))
+		return Snapshot{}, fmt.Errorf("AIHOT %d %s%s",
+			response.StatusCode, http.StatusText(response.StatusCode), upstreamHint(response))
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, 8<<20))
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("读取 AIHOT 数据失败: %w", err)
 	}
-	snapshot, err := decodeSnapshot(body)
+	snapshot, err := ParseMarkdown(body)
 	if err != nil {
 		return Snapshot{}, err
 	}
 	snapshot.FetchedAt = time.Now()
 	return snapshot, nil
+}
+
+// upstreamHint 从上游错误体里取人类可读的提示（AIHOT 会用 JSON 告知
+// 「请改用开放入口」并给出地址），没有就返回空串。
+func upstreamHint(response *http.Response) string {
+	body, err := io.ReadAll(io.LimitReader(response.Body, 4<<10))
+	if err != nil || len(body) == 0 {
+		return ""
+	}
+	var payload struct {
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return ""
+	}
+	payload.Message = strings.TrimSpace(payload.Message)
+	if payload.Message == "" {
+		return ""
+	}
+	return "：" + payload.Message
 }
 
 // NewHTTPClient 返回带超时的 client；Go 的 Transport 会自动协商并解压 gzip，

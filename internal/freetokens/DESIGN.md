@@ -5,10 +5,17 @@
 并按本机供应商/账号状态给出**可行动的**三档分类，而不是一张静态清单。
 
 ## 数据
-- 来源：`https://aihot.news/free-tokens.data`（AIHOT 公开数据）。
-- 编码：turbo-stream v2 flatten（JSON 数组、下标即引用 id、负数常量当 null）。
-  `internal/freetokens/turbo.go` 是零依赖解码器；**不要**换 turbo-stream v3（会静默返回扁平数组）。
-- 线上 `serverNow` / `expiresAt` 是毫秒时间戳，解码时统一归一化成 RFC3339。
+- 来源：`https://aihot.news/free-tokens.md`（AIHOT 开放入口，Markdown）。
+- 编码：Markdown 解析（`internal/freetokens/markdown.go`），按 `## 章节` + `### 条目`
+  + `- 字段：值` 三层结构解析成 `Deal`。
+- **历史**：原先读 `https://aihot.news/free-tokens.data`（turbo-stream v2 flatten，解码器
+  在 `internal/freetokens/turbo.go`）。上游在 2026-11-30 前后改了策略：网页自用的数据
+  不再给程序批量读取，该地址一律返回 403 并要求改用开放入口；Token 羊毛只提供
+  Markdown 版、没有对应 JSON 接口，因此数据源切到 `.md`。turbo 解码器保留为回退
+  链路（上游若恢复 JSON 端点可直接复用），**不要**换 turbo-stream v3（会静默返回
+  扁平数组）。
+- 时间：上游 `核实` / `截止` 是北京时间文本，解析后保留 `+08:00` 偏移；前端
+  `formatEndsAt` 统一按 `Asia/Shanghai` 渲染。
 - 折算：`today_yuan = round(Σ yuan where counted && yuan != null)`；`yuan` 为 null 的额度
   （多为"不折钱"）不计入。
 

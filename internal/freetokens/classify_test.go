@@ -90,7 +90,7 @@ func TestClassifyEmptyDealsIsSafe(t *testing.T) {
 }
 
 func TestNormalizeKind(t *testing.T) {
-	for _, kind := range []string{"daily", "monthly", "once", "limited", "free"} {
+	for _, kind := range []string{"daily", "weekly", "monthly", "once", "limited", "free"} {
 		if got := NormalizeKind(" " + kind + " "); got != kind {
 			t.Fatalf("NormalizeKind(%q) = %q", kind, got)
 		}

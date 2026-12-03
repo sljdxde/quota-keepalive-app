@@ -49,6 +49,7 @@ test("tier/kind/action 文案", function () {
   assert.equal(tierLabel("none"), "暂无插件");
   assert.equal(tierLabel(""), "");
   assert.equal(kindLabel("daily"), "每日");
+  assert.equal(kindLabel("weekly"), "每周");
   assert.equal(kindLabel("monthly"), "每月");
   assert.equal(kindLabel("once"), "一次性");
   assert.equal(kindLabel("weekend"), "weekend");

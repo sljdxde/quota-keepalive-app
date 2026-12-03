@@ -151,7 +151,7 @@ func findState(mapping Mapping, states []ProviderState) (ProviderState, bool) {
 func NormalizeKind(kind string) string {
 	value := strings.ToLower(strings.TrimSpace(kind))
 	switch value {
-	case "daily", "monthly", "once", "limited", "free":
+	case "daily", "weekly", "monthly", "once", "limited", "free":
 		return value
 	}
 	return value

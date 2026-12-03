@@ -13,6 +13,7 @@ const TIER_LABELS = Object.fromEntries(TIERS.map((tier) => [tier.id, tier.label]
 
 const KIND_LABELS = {
   daily: "每日",
+  weekly: "每周",
   monthly: "每月",
   once: "一次性",
   limited: "限时",
