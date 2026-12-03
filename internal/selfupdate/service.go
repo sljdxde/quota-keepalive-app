@@ -40,6 +40,14 @@ const (
 	// 等响应头的时间（镜像可能先回源再开始转发，给足余量）。
 	downloadDialTimeout   = 15 * time.Second
 	downloadHeaderTimeout = 120 * time.Second
+	// mirrorFeedTimeout 限制走国内镜像的**单次** feed 尝试。镜像是可选的加速
+	// 路径，不能让它挂住就把整个检查预算（feedTimeout）耗光——必须留出时间
+	// 回退官方源，否则镜像一挂，检查更新就跟着一起卡死。
+	mirrorFeedTimeout = 25 * time.Second
+	// feedHedgeDelay 是官方源的最早启动时机。镜像正常时不必碰 GitHub 直连
+	// （国内用户开镜像正是因为直连慢）；镜像明确失败则立刻起官方源，不等这
+	// 个延迟。
+	feedHedgeDelay = 3 * time.Second
 )
 
 var (
@@ -172,6 +180,25 @@ func (s *Service) feedURL() string {
 	return DefaultFeedURL
 }
 
+// feedCandidates 返回 feed 的候选地址，按优先级排列：主地址在前，官方源在
+// 后兜底。
+//
+// 「国内镜像源」是加速选项，不是唯一入口。镜像域名一旦抽风（DNS 解析失败、
+// 被墙、代理故障），只试镜像就会让「检查更新」彻底不可用——用户看到的是
+// 一个看不懂的网络错误，而不是「换个源也能查」。所以这里始终把官方源作为
+// 回退目标：镜像不通就自动走官方，只在两边都失败时才报错。
+func (s *Service) feedCandidates() []string {
+	primary := s.feedURL()
+	official := DefaultFeedURL
+	if value := strings.TrimSpace(s.FeedURL); value != "" {
+		official = value
+	}
+	if primary == official {
+		return []string{primary}
+	}
+	return []string{primary, official}
+}
+
 func (s *Service) client() HTTPDoer {
 	if s.Client != nil {
 		return s.Client
@@ -221,18 +248,26 @@ func (s *Service) fetchRelease(ctx context.Context) (Status, Release, error) {
 	// 兜底，避免界面一直停在「检查中」。网络抖动由 readFeed 内部重试。
 	ctx, cancel := context.WithTimeout(ctx, feedTimeout)
 	defer cancel()
-	body, err := s.readFeed(ctx)
+	feed, err := s.readFeed(ctx)
 	if err != nil {
 		return status, Release{}, err
 	}
-	release, err := selectRelease(body, s.platform(), s.CurrentVersion, s.Mirror)
+	// 走了回退地址就明说：镜像是默认开启的选项，用户有权知道它此刻不通，
+	// 免得以为「一直走镜像」没问题。
+	note := ""
+	if feed.usedFallback && feed.mirrorFailed {
+		note = "国内镜像不可用，已改用官方源；"
+	} else if feed.usedFallback {
+		note = "国内镜像较慢，已改用官方源；"
+	}
+	release, err := selectRelease(feed.body, s.platform(), s.CurrentVersion, s.Mirror)
 	if err == nil && strings.TrimSpace(s.MirrorPrefix) != "" {
 		if mirrored, mirrorErr := prefixMirror(release.URL, s.MirrorPrefix); mirrorErr == nil {
 			release.URL = mirrored
 		}
 	}
 	if errors.Is(err, ErrNoUpdate) {
-		status.Message = "当前已是最新版本"
+		status.Message = note + "当前已是最新版本"
 		return status, Release{}, nil
 	}
 	if err != nil {
@@ -242,30 +277,154 @@ func (s *Service) fetchRelease(ctx context.Context) (Status, Release, error) {
 	status.Available = true
 	status.Artifact = release.Name
 	status.ReleaseURL = releasePageURL(release.Version)
-	status.Message = "发现新版本，可下载安装"
+	status.Message = note + "发现新版本，可下载安装"
 	return status, release, nil
 }
 
-// readFeed 带重试地拉取 feed：镜像偶发 DNS/连接失败或 5xx 时自动再试，
-// 避免一次网络抖动就让「检查更新」直接失败。
-func (s *Service) readFeed(ctx context.Context) ([]byte, error) {
+// feedResult 是一次 feed 拉取的结果。
+type feedResult struct {
+	body []byte
+	// usedFallback 表示用的是回退地址（主地址没成功）。
+	usedFallback bool
+	// mirrorFailed 表示主地址是真的失败了，而不是只是慢到被官方源抢先。
+	// 界面据此区分「镜像坏了」和「镜像慢」——说错了会让人白折腾。
+	mirrorFailed bool
+}
+
+// readFeed 拉取 feed：优先用主地址（通常是国内镜像），主地址不可用时回退
+// 官方源。
+//
+// 候选地址是**并发**尝试的：镜像不通时（TLS 握手挂住、DNS 解析失败）串行
+// 尝试会把等待叠成「镜像超时 + 官方源耗时」——实测镜像握手超时要 15 秒，
+// 串起来就是 19 秒才出结果。并发后总耗时只是两者里较慢的那个。镜像正常时
+// （国内直连慢的常见场景）镜像先回，官方那次请求会被立刻取消。
+//
+// 每个候选各自带重试：镜像偶发 DNS/失败或 5xx 时自动再试，避免一次网络
+// 抖动就让「检查更新」直接失败。
+func (s *Service) readFeed(ctx context.Context) (feedResult, error) {
+	candidates := s.feedCandidates()
+	if len(candidates) == 1 {
+		body, err := s.readFeedWithRetry(ctx, candidates[0], nil)
+		if err != nil {
+			return feedResult{}, err
+		}
+		return feedResult{body: body}, nil
+	}
+
+	inner, cancel := context.WithCancel(ctx)
+	defer cancel()
+	type outcome struct {
+		index int
+		body  []byte
+		err   error
+	}
+	outcomes := make(chan outcome, len(candidates))
+	// primaryFailed 在主地址（镜像）确定失败时关闭，官方源据此跳过等待直接
+	// 开始。
+	primaryFailed := make(chan struct{})
+	for index, url := range candidates {
+		go func(index int, url string) {
+			onFirstError := func() {}
+			if index == 0 {
+				// 镜像第一次失败就通知官方源起跑，不必等镜像把重试次数
+				// 用完——两路并行，总耗时才等于较慢的那一路。
+				onFirstError = func() { close(primaryFailed) }
+			}
+			attemptCtx := inner
+			cancelAttempt := func() {}
+			if index < len(candidates)-1 {
+				// 主地址（镜像）额外限时：它只是加速路径，不该占着整个检查
+				// 预算不放；官方源沿用外层预算。
+				attemptCtx, cancelAttempt = context.WithTimeout(inner, mirrorFeedTimeout)
+			} else {
+				// 官方源先等一会儿：镜像多半能成，不必每次检查都往 GitHub
+				// 直连打一个请求（国内直连慢正是开镜像的原因）。镜像明确
+				// 失败时立刻开始，不白等。
+				select {
+				case <-primaryFailed:
+				case <-time.After(feedHedgeDelay):
+				case <-inner.Done():
+				}
+			}
+			defer cancelAttempt()
+			body, err := s.readFeedWithRetry(attemptCtx, url, onFirstError)
+			outcomes <- outcome{index: index, body: body, err: err}
+		}(index, url)
+	}
+
+	failures := make([]error, len(candidates))
+	result := feedResult{}
+	successIndex := -1
+	for range candidates {
+		got := <-outcomes
+		if got.err == nil {
+			if successIndex < 0 || got.index < successIndex {
+				successIndex = got.index
+				result.body = got.body
+			}
+			// 已经拿到可用结果：取消其余候选，别让它们继续占着连接。
+			cancel()
+			continue
+		}
+		failures[got.index] = got.err
+	}
+	if successIndex < 0 {
+		return feedResult{}, s.feedError(candidates, failures)
+	}
+	result.usedFallback = successIndex > 0
+	// 主地址是真失败（不是被我们抢先取消）才算「不可用」。
+	if failures[0] != nil && !errors.Is(failures[0], context.Canceled) {
+		result.mirrorFailed = true
+	}
+	return result, nil
+}
+
+// readFeedWithRetry 带重试地拉取单个地址。
+//
+// 返回的是**首个**错误而不是最后一个：重试中途被取消时，最后一个错误会是
+// context.Canceled，把真正的根因（DNS 解析失败之类）盖掉了。
+//
+// onFirstError 在第一次失败时调用一次（可为 nil）：让回退地址不必等这边把
+// 重试次数用完。
+func (s *Service) readFeedWithRetry(
+	ctx context.Context, url string, onFirstError func(),
+) ([]byte, error) {
+	var firstErr error
 	for attempt := 1; ; attempt++ {
-		body, err := s.readFeedOnce(ctx)
+		body, err := s.readFeedOnce(ctx, url)
 		if err == nil {
 			return body, nil
 		}
+		if firstErr == nil {
+			firstErr = err
+			if onFirstError != nil {
+				onFirstError()
+			}
+		}
 		if attempt >= feedAttempts || !retryableTransfer(err) {
-			return nil, err
+			return nil, firstErr
 		}
 		if err := waitRetry(ctx, attempt); err != nil {
-			return nil, err
+			return nil, firstErr
 		}
 	}
 }
 
+// feedError 汇总各候选地址的失败原因。镜像是默认开启的选项，两边都失败时
+// 必须说清楚「不是只有镜像不行」，否则用户会一直以为是镜像的锅。
+func (s *Service) feedError(candidates []string, failures []error) error {
+	if len(failures) == 0 {
+		return errors.New("selfupdate: 无法读取更新源")
+	}
+	if len(candidates) < 2 || len(failures) < 2 {
+		return failures[0]
+	}
+	return fmt.Errorf("国内镜像与官方源都不可达：镜像 %v；官方源 %v", failures[0], failures[1])
+}
+
 // readFeedOnce 读取一次 feed，并在这里校验状态码与体积上限。
-func (s *Service) readFeedOnce(ctx context.Context) ([]byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.feedURL(), nil)
+func (s *Service) readFeedOnce(ctx context.Context, url string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -359,12 +518,21 @@ func (s *Service) download(ctx context.Context, release Release) (string, error)
 	path := filepath.Join(s.StateDir, name)
 	tmp := path + ".part"
 	expected := strings.TrimSpace(release.SHA256)
+	candidates := s.artifactCandidates(release)
+	var lastErr error
 	for attempt := 1; ; attempt++ {
-		sum, err := s.downloadOnce(ctx, release.URL, tmp)
-		if err == nil {
+		for _, url := range candidates {
+			sum, err := s.downloadOnce(ctx, url, tmp)
+			if err != nil {
+				lastErr = err
+				continue
+			}
 			if !strings.EqualFold(sum, expected) {
+				// 镜像给出的字节与官方 feed 的哈希对不上：换一个源再试，
+				// 但官方源也校验失败时必须报出来，不能悄悄放过。
 				_ = os.Remove(tmp)
-				return "", ErrHashMismatch
+				lastErr = ErrHashMismatch
+				continue
 			}
 			if err := os.Rename(tmp, path); err != nil {
 				_ = os.Remove(tmp)
@@ -376,13 +544,34 @@ func (s *Service) download(ctx context.Context, release Release) (string, error)
 			}
 			return path, nil
 		}
-		if attempt >= downloadAttempts || !retryableTransfer(err) {
-			return "", err
+		if attempt >= downloadAttempts || !retryableTransfer(lastErr) {
+			return "", lastErr
 		}
 		if err := waitRetry(ctx, attempt); err != nil {
 			return "", err
 		}
 	}
+}
+
+// artifactCandidates 返回安装包的候选地址：镜像优先（国内直连 GitHub 慢），
+// 官方源兜底。与 feed 同一个道理：镜像是加速选项，镜像不通不该让更新彻底
+// 装不上。哈希仍按官方 feed 校验，换源不会绕过完整性检查。
+func (s *Service) artifactCandidates(release Release) []string {
+	primary := strings.TrimSpace(release.URL)
+	if primary == "" {
+		return nil
+	}
+	prefix := strings.TrimSpace(s.MirrorPrefix)
+	if prefix == "" {
+		return []string{primary}
+	}
+	// release.URL 在 fetchRelease 里已被替换成镜像地址，这里把前缀摘掉
+	// 还原成官方地址作为回退目标。
+	official := strings.TrimPrefix(primary, strings.TrimRight(prefix, "/")+"/")
+	if official == primary || official == "" {
+		return []string{primary}
+	}
+	return []string{primary, official}
 }
 
 // downloadOnce 是完整的一次下载尝试：写完临时文件并返回内容哈希，大小与

@@ -816,7 +816,8 @@ func TestDomesticMirrorWrapsFeedAndArtifact(t *testing.T) {
 		t.Fatalf("status = %+v release = %+v", status, release)
 	}
 	wantFeed := DomesticMirror + DefaultFeedURL
-	if len(requested) != 1 || requested[0] != wantFeed {
+	// 镜像优先，官方源作为回退备用；镜像成了就用镜像那份。
+	if len(requested) == 0 || requested[0] != wantFeed {
 		t.Fatalf("feed url = %v, want %q", requested, wantFeed)
 	}
 	if release.URL != DomesticMirror+artifact {

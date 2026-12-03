@@ -3352,7 +3352,7 @@
               <b id="settings-update-title">软件更新</b>
               <small>只读取 Quota Keepalive 官方 feed；下载后校验 SHA-256，退出时替换并自动重启。</small>
             </div>
-            <label class="settings-inline-toggle" title="更新检查与安装包下载走 ghfast.top 代理；版本与 SHA-256 仍按官方 feed 校验">
+            <label class="settings-inline-toggle" title="更新检查与安装包下载走 ghfast.top 代理；版本与 SHA-256 仍按官方 feed 校验。镜像不可用时自动回退官方源">
               <span>国内镜像</span>
               <span class="settings-switch settings-switch-sm">
                 <input type="checkbox" id="settings-update-mirror" aria-label="国内镜像源">
@@ -4636,6 +4636,12 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
   // 去开国内镜像源，而不是把 Go 的 timeout 原文丢给用户。
   function updateErrorMessage(err) {
     const raw = err && err.message ? String(err.message) : "";
+    // Go 侧已经汇总过「镜像与官方源都不可达」这类说明时原样透传：里面
+    // 带着两边各自的失败原因，通用文案反而会把关键信息盖掉。
+    if (/都不可达|不可达|已改用官方源/.test(raw)) return raw;
+    if (/no such host|no such hosts|server misbehaving|connection refused/i.test(raw)) {
+      return "连不上更新源（域名解析失败或连接被拒）；可切换「国内镜像源」后重试。";
+    }
     if (/deadline exceeded|Client\.Timeout|timeout|context deadline/i.test(raw)) {
       return "连接 GitHub 超时；可打开下方「国内镜像源」后重试。";
     }

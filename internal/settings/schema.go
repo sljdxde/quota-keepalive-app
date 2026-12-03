@@ -239,7 +239,7 @@ var Schema = []Field{
 		Key:         "update_domestic_mirror",
 		Type:        FieldBool,
 		Label:       "国内镜像源",
-		Description: "默认开启：更新检查与安装包下载走 ghfast.top 代理；版本与 SHA-256 仍按官方 feed 校验。",
+		Description: "默认开启：更新检查与安装包下载走 ghfast.top 代理；版本与 SHA-256 仍按官方 feed 校验。镜像不可用时自动回退官方源。",
 		Default:     true,
 		Hidden:      true,
 	},
