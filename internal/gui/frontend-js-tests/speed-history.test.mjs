@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  activeSampleCount,
   createSpeedHistory,
   pushSpeedSample,
   SPEED_HISTORY_CAPACITY,
@@ -79,11 +78,4 @@ test("trend window defaults to 48 points", function () {
   const tail = trendWindow(history);
   assert.equal(tail.values.length, 48);
   assert.equal(tail.values.at(-1), 95);
-});
-
-test("active sample count ignores zero and negative noise", function () {
-  assert.equal(activeSampleCount([0, 0, 0]), 0);
-  assert.equal(activeSampleCount([0, 12, 0, 3]), 2);
-  assert.equal(activeSampleCount([-1, 0]), 0);
-  assert.equal(activeSampleCount([]), 0);
 });

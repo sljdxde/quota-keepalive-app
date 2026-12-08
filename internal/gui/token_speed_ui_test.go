@@ -98,7 +98,7 @@ func TestTokenSpeedPageUsesBackendSnapshot(t *testing.T) {
 		`data-chart-period="7d"`,
 		`data-chart-period="30d"`,
 		`Token 用量`,
-		`活跃热力图`,
+		`Token 用量热力图`,
 		`用量趋势`,
 		`每日明细`,
 		`峰值 ' + formatRate(point.peak) + ' tok/s`,

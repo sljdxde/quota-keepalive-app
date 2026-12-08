@@ -1,4 +1,9 @@
 import { setRoll } from "./odometer.js";
+import {
+  heatmapCalendar,
+  tokenHeatLevel,
+  tokenHeatThresholds,
+} from "./usage-heatmap.js";
 
 const number = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
 const rateNumber = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 0 });
@@ -604,9 +609,9 @@ export function createSpeedUsageView(root, options = {}) {
         </section>
       </div>
 
-      <section class="su-v3-card su-v3-heat-card" aria-label="活跃热力图">
+      <section class="su-v3-card su-v3-heat-card" aria-label="Token 用量热力图">
         <header class="su-v3-section-head">
-          <div><h2>活跃热力图</h2><p>过去 26 周 · UTC+08:00</p></div>
+          <div><h2>Token 用量热力图</h2><p>过去 26 周 · UTC+08:00</p></div>
           <div class="su-heat-legend" aria-hidden="true">
             <span>少</span><i data-level="0"></i><i data-level="1"></i><i data-level="2"></i>
             <i data-level="3"></i><i data-level="4"></i><span>多</span>
@@ -1091,23 +1096,19 @@ export function createSpeedUsageView(root, options = {}) {
     const grid = $("#su-heat-grid");
     const history = Array.isArray(state.board.history) ? state.board.history : [];
     const byDay = new Map(history.map((item) => [item.day, item]));
-    const positive = history.map((item) => Number(item.tokens) || 0).filter(Boolean);
-    const thresholds = [percentage(positive, 0.25), percentage(positive, 0.5), percentage(positive, 0.75), percentage(positive, 0.9)];
+    const thresholds = tokenHeatThresholds(history.map((item) => item.tokens));
     const today = state.board.day || beijingToday();
-    const todayDate = new Date(today + "T00:00:00Z");
-    const daysSinceMonday = (todayDate.getUTCDay() + 6) % 7;
-    const currentWeekStart = addDays(today, -daysSinceMonday);
-    const start = addDays(currentWeekStart, -25 * 7);
+    const { columns } = heatmapCalendar(today, 26);
     const monthLabels = [];
     let previousMonth = "";
-    for (let week = 0; week < 26; week += 1) {
-      const weekDay = addDays(start, week * 7);
+    columns.forEach((days, week) => {
+      const weekDay = days[0];
       const month = weekDay.slice(0, 7);
       if (month !== previousMonth) {
         monthLabels.push({ week, label: Number(month.slice(5, 7)) + " 月" });
         previousMonth = month;
       }
-    }
+    });
     $("#su-heat-months").innerHTML = monthLabels.map((item, index) => {
       const span = Math.max(1, (monthLabels[index + 1]?.week ?? 26) - item.week);
       return '<span style="grid-column:' + (item.week + 1) + ' / span ' + span + '">' +
@@ -1116,15 +1117,14 @@ export function createSpeedUsageView(root, options = {}) {
     grid.replaceChildren();
     let lastCell = null;
     let selectedItem = null;
-    for (let week = 0; week < 26; week += 1) {
+    columns.forEach((days, week) => {
       const column = document.createElement("div");
       column.className = "su-heat-col";
-      for (let weekday = 0; weekday < 7; weekday += 1) {
-        const day = addDays(start, week * 7 + weekday);
+      days.forEach((day, weekday) => {
         const item = byDay.get(day) || { day, tokens: 0, output_tokens: 0, speed_samples: 0 };
         const tokens = Number(item.tokens) || 0;
         const future = day > today;
-        const level = !tokens ? 0 : tokens >= thresholds[3] ? 4 : tokens >= thresholds[2] ? 3 : tokens >= thresholds[1] ? 2 : 1;
+        const level = tokenHeatLevel(tokens, thresholds);
         const cell = document.createElement("button");
         cell.type = "button";
         cell.className = "su-heat-cell" + (day === today ? " is-today" : "") + (future ? " is-future" : "");
@@ -1157,9 +1157,9 @@ export function createSpeedUsageView(root, options = {}) {
         }
         column.appendChild(cell);
         if (day <= today) lastCell = { cell, item };
-      }
+      });
       grid.appendChild(column);
-    }
+    });
     if (lastCell) {
       lastCell.cell.classList.add("is-selected");
       selectedItem = lastCell.item;

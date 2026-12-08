@@ -673,8 +673,9 @@ func TestSpeedPanelUsesTokenTrackerLayout(t *testing.T) {
 		`class="speed-line"`,
 		`class="speed-title"`,
 		`id="panel-speed-output"`,
-		`class="speed-activity" aria-label="实时活动"`,
+		`class="speed-activity" aria-label="Token 用量热力图"`,
 		`id="panel-speed-heatmap"`,
+		`aria-label="过去 26 周每日 Token 用量热力图"`,
 		`class="speed-trend"`,
 		`id="panel-speed-activity-meta"`,
 	)
@@ -697,6 +698,11 @@ func TestSpeedPanelUsesTokenTrackerLayout(t *testing.T) {
 		`function renderHeatmap()`,
 		`PANEL_SPEED_COMMIT_MS`,
 		`const speedHistory = createSpeedHistory()`,
+		// 热力图必须读主窗口同源的按天 token 历史，而不是速度采样。
+		`FreeTokensLeaderboard`,
+		`latestUsageHistory`,
+		`tokenHeatLevel`,
+		`heatmapCalendar`,
 		`cell.dataset.level`,
 		// 横轴用真实采样时刻，不能用轮询间隔推算。
 		`times: windowData.times`,
@@ -720,7 +726,8 @@ func TestSpeedPanelUsesTokenTrackerLayout(t *testing.T) {
 		`.speed-line strong {`,
 		`.speed-hero .speed-line strong.roll {`,
 		`.speed-heatmap {`,
-		`.speed-heatmap i[data-level="5"]`,
+		`.speed-heatmap-col {`,
+		`.speed-heatmap i[data-level="4"] { background: var(--heat-4); }`,
 		`.speed-trend {`,
 		`--glass-card:`,
 		`backdrop-filter: blur(14px)`,
@@ -729,6 +736,24 @@ func TestSpeedPanelUsesTokenTrackerLayout(t *testing.T) {
 		// 面板是透明窗口：body 铺底色会把圆角窗口的四角填成直角。
 		`body {`,
 		`background: transparent;`,
+	)
+	// 主窗口与小窗必须共用同一套热力分档和同一份按天历史。
+	for _, forbidden := range []string{
+		`--heat-5`,
+		`i[data-level="5"]`,
+	} {
+		if strings.Contains(string(cssData), forbidden) {
+			t.Errorf("小窗热力图只能有 0-4 档，不应出现 %q", forbidden)
+		}
+	}
+	shared, err := frontendFS.ReadFile("frontend/assets/usage-heatmap.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireStrings(t, string(shared), "共享 Token 热力分档",
+		`export function tokenHeatThresholds(`,
+		`export function tokenHeatLevel(`,
+		`export function heatmapCalendar(`,
 	)
 }
 

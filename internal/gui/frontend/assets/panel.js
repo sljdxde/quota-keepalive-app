@@ -1,5 +1,5 @@
 import * as Bound from "../bindings/qka/internal/gui/boundservice.js";
-import { Window, Events } from "/wails/runtime.js";
+import { Call, Window, Events } from "/wails/runtime.js";
 import {
   POKEMON_CATALOG,
   POKEMON_EVOLUTION_THRESHOLDS,
@@ -18,12 +18,17 @@ import {
 } from "./speed-display.js";
 import { nextGroupExpansion } from "./group-collapse.js";
 import {
-  activeSampleCount,
   createSpeedHistory,
   pushSpeedSample,
   SPEED_TREND_WINDOW,
   trendWindow,
 } from "./speed-history.js";
+import {
+  beijingDay,
+  heatmapCalendar,
+  tokenHeatLevel,
+  tokenHeatThresholds,
+} from "./usage-heatmap.js";
 import { aimForClientPoint } from "./pet-gaze.js";
 import { resolvePetGesture } from "./bar-gesture.js";
 import {
@@ -82,6 +87,12 @@ let currentTargets = [];
 let latestSpeedOutput = 0;
 let latestSpeedActive = false;
 let latestTodayTokens = 0;
+// 主窗口同源的按天 token 历史；小窗热力图直接读它，保证两边口径一致。
+let latestUsageHistory = [];
+let latestUsageDay = "";
+let usageHistoryLoading = false;
+// 快照每 750ms 来一次，但按天历史基本不变；只有拉到新历史才重建 182 个格子。
+let heatmapDirty = true;
 let latestSpeedRedline = DEFAULT_REDLINE;
 let latestSpeedPeak = 0;
 // pendingSpeedSnapshot 暂存非速度页/窗口隐藏时到达的最新快照，
@@ -164,6 +175,11 @@ function compactTokenCount(value) {
       .replace(/\.0$/, "") + " 万";
   }
   return String(Math.round(number));
+}
+
+function shortDayLabel(day) {
+  const parts = String(day || "").split("-");
+  return parts.length === 3 ? parts[1] + "/" + parts[2] : String(day || "");
 }
 
 function renderPanelTitle(view) {
@@ -1064,30 +1080,52 @@ function renderSparkline() {
     });
   }
   renderHeatmap();
-  const meta = document.getElementById("panel-speed-activity-meta");
-  if (meta) {
-    const active = activeSampleCount(speedHistory.values);
-    meta.textContent = active
-      ? "最近 " + speedHistory.values.length + " 次采样 · " + active + " 次有输出"
-      : "最近 " + speedHistory.values.length + " 次采样 · 暂无输出";
-  }
+  renderActivityMeta();
 }
 
-// renderHeatmap 把采样摊成 4×24 的密集格子：颜色越深表示那一次采样速度越高。
-// 和 TokenTracker 的 ACTIVITY 一样，这里只展示真实采样，没有数据就是空格，
-// 不铺假历史。
+function renderActivityMeta() {
+  const meta = document.getElementById("panel-speed-activity-meta");
+  if (!meta) return;
+  const activeDays = latestUsageHistory.filter(function (item) {
+    return Number(item.tokens) > 0;
+  }).length;
+  meta.textContent = activeDays
+    ? "过去 26 周 · " + activeDays + " 天有用量"
+    : "过去 26 周 · 暂无用量";
+}
+
+// renderHeatmap 与主窗口共用同一份按天 token 历史：26 周 × 7 天，
+// 颜色越深表示当天消耗的 token 越多。分档也走 usage-heatmap 的同一套
+// 25/50/75/90 分位，避免小窗和主页面出现两种口径。
 function renderHeatmap() {
   const box = document.getElementById("panel-speed-heatmap");
   if (!box) return;
+  if (!heatmapDirty && box.childElementCount) return;
+  heatmapDirty = false;
+  const history = latestUsageHistory;
+  const today = latestUsageDay || beijingDay();
   box.replaceChildren();
-  const peak = Math.max(latestSpeedPeak, latestSpeedRedline, 1);
-  speedHistory.values.forEach(function (value) {
-    const cell = document.createElement("i");
-    const heat = value <= 0 ? 0 : Math.min(1, value / peak);
-    const level = heat <= 0 ? 0 : Math.max(1, Math.min(5, Math.ceil(heat * 5)));
-    cell.dataset.level = String(level);
-    cell.title = compactTokenRate(value) + " tok/s";
-    box.appendChild(cell);
+  const byDay = new Map(history.map(function (item) { return [item.day, item]; }));
+  const thresholds = tokenHeatThresholds(history.map(function (item) { return item.tokens; }));
+  const columns = heatmapCalendar(today, 26).columns;
+  columns.forEach(function (days) {
+    const column = document.createElement("div");
+    column.className = "speed-heatmap-col";
+    days.forEach(function (day) {
+      const item = byDay.get(day);
+      const tokens = Number(item && item.tokens) || 0;
+      const cell = document.createElement("i");
+      cell.dataset.level = String(day > today ? 0 : tokenHeatLevel(tokens, thresholds));
+      if (day > today) {
+        cell.classList.add("is-future");
+        cell.title = shortDayLabel(day) + " · 未来";
+      } else {
+        cell.title = shortDayLabel(day) + " · " +
+          (tokens > 0 ? compactTokenCount(tokens) + " tokens" : "无用量");
+      }
+      column.appendChild(cell);
+    });
+    box.appendChild(column);
   });
 }
 
@@ -1565,6 +1603,27 @@ async function refreshSpeed() {
     renderSpeed(await Bound.TokenSpeedGet());
   } catch (_) {
     renderSpeed(null);
+  }
+  await refreshUsageHistory();
+}
+
+// refreshUsageHistory 拉主窗口同一份按天 token 历史（FreeTokensLeaderboard），
+// 小窗只取 day/history，不碰免费额度卡片。失败时保留上一次数据，不清空热力图。
+async function refreshUsageHistory() {
+  if (usageHistoryLoading) return;
+  usageHistoryLoading = true;
+  try {
+    const board = asJSON(await Call.ByName(
+      "qka/internal/gui.BoundService.FreeTokensLeaderboard"));
+    latestUsageHistory = board && Array.isArray(board.history) ? board.history : [];
+    latestUsageDay = board && board.day ? String(board.day) : "";
+    heatmapDirty = true;
+    renderHeatmap();
+    renderActivityMeta();
+  } catch (_) {
+    // 读取失败保留上一次历史：热力图宁可旧一点，也不要闪成空白。
+  } finally {
+    usageHistoryLoading = false;
   }
 }
 
