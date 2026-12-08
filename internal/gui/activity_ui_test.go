@@ -96,6 +96,27 @@ func TestActivityBindingsMatchWailsIDs(t *testing.T) {
 	}
 }
 
+// 执行日志是从 Agent 详情里打开的嵌套弹层。外层 onOpen 会把兄弟节点
+// （包括这个弹层）设成 inert；内层打开时必须先清掉自己身上的 inert，
+// 否则关闭按钮与 Esc 都收不到事件。
+func TestNestedActivityModalClearsInheritedInert(t *testing.T) {
+	data, err := frontendFS.ReadFile("frontend/main.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := string(data)
+	for _, want := range []string{
+		`modal.removeAttribute("inert")`,
+		`function wireModalA11y(modalId, closeFn)`,
+		`activityModalA11y.onOpen()`,
+		`document.getElementById("activity-modal-close").onclick = closeActivityModal`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("嵌套弹层缺少可关闭保障: %q", want)
+		}
+	}
+}
+
 func TestBoundActivityMethods(t *testing.T) {
 	var ranProvider, ranAccount string
 	var toggled bool

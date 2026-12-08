@@ -359,7 +359,7 @@ func TestSpeedMeasureBranches(t *testing.T) {
 	if tokens, window := decodedResponse(reasoning); tokens != 100 || window != 2000 {
 		t.Fatalf("decodedReasoning = %d/%d", tokens, window)
 	}
-	// decodeWindow 为 0（超过 10000 tok/s）时返回 0。
+	// decodeWindow 为 0（超过 3000 tok/s）时返回 0。
 	burst := responseRecord{
 		usage: usage{output: 5000}, hasDecodeStart: true, decodeStartMS: 1000,
 		endMS: 1100,
@@ -630,7 +630,7 @@ func TestResponseMeasureStartAfterEnd(t *testing.T) {
 	if tokens, window, overall := responseMeasure(record); tokens != 0 || window != 0 || overall != 0 {
 		t.Fatalf("倒置时间 = %d/%d/%d", tokens, window, overall)
 	}
-	// floor 保底分支遇到超过 10000 tok/s 的窗口时返回 0。
+	// floor 保底分支遇到超过 3000 tok/s 的窗口时返回 0。
 	if tokens, window := floorResponse(responseRecord{
 		usage: usage{output: 20000}, hasStart: true, startMS: 1000, endMS: 2000,
 	}, 1000); tokens != 0 || window != 0 {

@@ -3,6 +3,7 @@ package freetokens
 import (
 	"context"
 	"encoding/json"
+	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -16,7 +17,7 @@ func serverPayload(t *testing.T) []byte {
 	return []byte(sampleMarkdown)
 }
 
-func TestFetchScoreHonestUAAndDecodes(t *testing.T) {
+func TestFetchUsesDesktopUserAgentAndDecodes(t *testing.T) {
 	var gotUA, gotAccept string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotUA = r.Header.Get("User-Agent")
@@ -36,12 +37,65 @@ func TestFetchScoreHonestUAAndDecodes(t *testing.T) {
 	if snapshot.FetchedAt.IsZero() {
 		t.Fatal("FetchedAt 未设置")
 	}
-	if !strings.Contains(gotUA, "QuotaKeepalive") || strings.Contains(strings.ToLower(gotUA), "mozilla") {
-		t.Fatalf("User-Agent 应为诚实 UA，实际 %q", gotUA)
+	if !validDesktopUserAgent(gotUA) {
+		t.Fatalf("User-Agent 不在桌面浏览器池内，实际 %q", gotUA)
 	}
 	if gotAccept != "text/plain" {
 		t.Fatalf("Accept = %q，want text/plain", gotAccept)
 	}
+}
+
+func TestFetchPicksUserAgentForEveryRequest(t *testing.T) {
+	var got []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.Header.Get("User-Agent"))
+		_, _ = w.Write(serverPayload(t))
+	}))
+	defer server.Close()
+
+	picks := []int{0, 1}
+	call := 0
+	pickIndex := func(int) int {
+		index := picks[call]
+		call++
+		return index
+	}
+	for range picks {
+		if _, err := fetchWithUserAgentPicker(
+			context.Background(),
+			server.Client(),
+			server.URL,
+			pickIndex,
+		); err != nil {
+			t.Fatalf("Fetch: %v", err)
+		}
+	}
+	if len(got) != 2 || got[0] != desktopUserAgents[0] || got[1] != desktopUserAgents[1] {
+		t.Fatalf("每次请求应重新选择 UA，实际 %#v", got)
+	}
+}
+
+func TestRandomDesktopUserAgentVariesWithinPool(t *testing.T) {
+	seen := make(map[string]bool)
+	for range 32 {
+		agent := desktopUserAgents[rand.IntN(len(desktopUserAgents))]
+		if !validDesktopUserAgent(agent) {
+			t.Fatalf("随机 UA 不在池内: %q", agent)
+		}
+		seen[agent] = true
+	}
+	if len(seen) < 2 {
+		t.Fatalf("连续随机 32 次仍只有一种 UA: %#v", seen)
+	}
+}
+
+func validDesktopUserAgent(agent string) bool {
+	for _, allowed := range desktopUserAgents {
+		if agent == allowed {
+			return true
+		}
+	}
+	return false
 }
 
 func TestFetchReportsUpstreamErrors(t *testing.T) {
@@ -145,5 +199,47 @@ func TestDecodeSnapshotRejectsNonObjectRoot(t *testing.T) {
 	_, err := decodeSnapshot(raw)
 	if err == nil {
 		t.Fatal("根节点不是对象时应报错")
+	}
+}
+
+func TestFailedForceRefreshKeepsCachedClaimsPaused(t *testing.T) {
+	var fail atomic.Bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if fail.Load() {
+			http.Error(w, "down", http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = w.Write(serverPayload(t))
+	}))
+	defer server.Close()
+
+	ctx := context.Background()
+	service := &Service{URL: server.URL, TTL: time.Hour, Client: server.Client()}
+	first, _, err := service.Get(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revision := first.FetchedAt.Format(time.RFC3339Nano)
+	fail.Store(true)
+	if _, err := service.Refresh(ctx); err == nil {
+		t.Fatal("forced refresh unexpectedly succeeded")
+	}
+	got, stale, err := service.Get(ctx)
+	if err == nil || !stale || !got.FetchedAt.Equal(first.FetchedAt) {
+		t.Fatalf("cached snapshot status: stale=%v, err=%v", stale, err)
+	}
+	if _, err := service.CurrentForClaim(revision); err == nil {
+		t.Fatal("stale revision accepted")
+	}
+	fail.Store(false)
+	fresh, err := service.Refresh(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.CurrentForClaim(revision); err == nil {
+		t.Fatal("superseded revision accepted")
+	}
+	if _, err := service.CurrentForClaim(fresh.FetchedAt.Format(time.RFC3339Nano)); err != nil {
+		t.Fatal(err)
 	}
 }

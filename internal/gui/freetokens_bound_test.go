@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"testing"
 
 	"qka/internal/freetokens"
@@ -73,5 +74,27 @@ func TestOpenURLWiringAndError(t *testing.T) {
 	}
 	if err := (&BoundService{}).OpenURL("https://example.com"); err == nil {
 		t.Fatal("未接线时应返回错误")
+	}
+}
+
+func TestFreeTokensCollectionMethodsExposedByName(t *testing.T) {
+	bound := &BoundService{deps: Deps{
+		FreeTokensLeaderboard: func(context.Context) (freetokens.Leaderboard, error) {
+			return freetokens.Leaderboard{Day: "2026-12-03"}, nil
+		},
+	}}
+	serviceType := reflect.TypeOf(bound)
+	for _, name := range []string{"FreeTokensConfirm", "FreeTokensReveal", "FreeTokensLeaderboard"} {
+		if _, ok := serviceType.MethodByName(name); !ok {
+			t.Fatalf("missing Wails method: %s", name)
+		}
+	}
+	data, err := bound.FreeTokensLeaderboard()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var board freetokens.Leaderboard
+	if err := json.Unmarshal(data, &board); err != nil || board.Day != "2026-12-03" {
+		t.Fatalf("leaderboard response: %+v (%v)", board, err)
 	}
 }

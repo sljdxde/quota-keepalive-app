@@ -7,6 +7,8 @@ import {
   quotaViewForBalance,
   quotaViewForReading,
   quotaViewForWindow,
+  quotaPercent,
+  quotaRemainingPercent,
 } from "../frontend/assets/account-quota.js";
 
 // 额度口径与主窗口一致：只说「剩余 / 总量」，amount 是已用量。
@@ -19,7 +21,10 @@ test("窗口额度：剩余 = limit - amount，进度条按已用比例", functi
   });
   assert.deepEqual(view, {
     text: "5h · 剩余 750 / 总量 1,000 credits",
+    usedText: "5h · 已用 250 / 总量 1,000 credits",
     pct: 25,
+    remainingPct: 75,
+    usedPct: 25,
   });
 });
 
@@ -42,17 +47,23 @@ test("aside 窗口不参与摘要，取第一个可见窗口", function () {
 
 test("只有 balance 的窗口按原义显示剩余，不给伪总量", function () {
   const view = quotaViewForReading({ windows: [{ balance: 900 }] });
-  assert.deepEqual(view, { text: "剩余 900", pct: null });
+  assert.deepEqual(view, {
+    text: "剩余 900", usedText: null, pct: null, remainingPct: null, usedPct: null,
+  });
 });
 
 test("只有 display 原文时原样展示", function () {
   const view = quotaViewForReading({ windows: [{ display: "900 / 900 credits" }] });
-  assert.deepEqual(view, { text: "900 / 900 credits", pct: null });
+  assert.deepEqual(view, {
+    text: "900 / 900 credits", usedText: null, pct: null, remainingPct: null, usedPct: null,
+  });
 });
 
 test("没有窗口时退回观测级 balance", function () {
   const view = quotaViewForReading({ windows: [], balance: "1,883.02" });
-  assert.deepEqual(view, { text: "剩余 1,883.02", pct: null });
+  assert.deepEqual(view, {
+    text: "剩余 1,883.02", usedText: null, pct: null, remainingPct: null, usedPct: null,
+  });
 });
 
 test("没有可用读数返回 null（面板显示「暂无额度读数」）", function () {
@@ -62,9 +73,31 @@ test("没有可用读数返回 null（面板显示「暂无额度读数」）", 
 });
 
 test("签到余额兜底视图与缓存兜底", function () {
-  assert.deepEqual(quotaViewForBalance(1883), { text: "剩余 1,883", pct: null });
+  assert.deepEqual(quotaViewForBalance(1883), {
+    text: "剩余 1,883", usedText: null, pct: null, remainingPct: null, usedPct: null,
+  });
   assert.equal(quotaViewForBalance(null), null);
   assert.equal(quotaViewForBalance("not-a-number"), null);
+});
+
+// 分组圆环必须按真实剩余额度画，不能把「签到完成」当 100%。
+test("额度剩余比例：剩余 / 总量；没有总量时为 null", function () {
+  assert.equal(quotaRemainingPercent({
+    windows: [{ name: "5h", limit: 1000, amount: 250 }],
+  }), 75);
+  assert.equal(quotaRemainingPercent({
+    windows: [{ name: "5h", limit: 100, amount: 140 }],
+  }), 0);
+  assert.equal(quotaRemainingPercent({ windows: [{ balance: 900 }] }), null);
+  assert.equal(quotaRemainingPercent({ windows: [], balance: "1,883" }), null);
+  assert.equal(quotaRemainingPercent(null), null);
+});
+
+test("额度口径可切换：剩余 75% / 已用 25%", function () {
+  const reading = { windows: [{ name: "5h", limit: 1000, amount: 250 }] };
+  assert.equal(quotaPercent(reading, "remaining"), 75);
+  assert.equal(quotaPercent(reading, "used"), 25);
+  assert.equal(quotaPercent({ windows: [{ balance: 900 }] }, "used"), null);
 });
 
 test("数字格式：千分位、最多两位小数、非法值给破折号", function () {

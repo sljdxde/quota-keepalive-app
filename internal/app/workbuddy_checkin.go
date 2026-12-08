@@ -12,6 +12,7 @@ import (
 	"qka/internal/accounts"
 	"qka/internal/capabilities"
 	"qka/internal/engine"
+	"qka/internal/freetokens"
 	"qka/internal/providerruntime"
 	"qka/internal/requestguard"
 	"qka/internal/workbuddy"
@@ -114,6 +115,13 @@ func (a *App) runWorkBuddyCheckin(ctx context.Context, accountID string) (any, e
 		optionalUsageValue(outcome.Credit, outcome.CreditKnown),
 		optionalUsageValue(outcome.Balance, outcome.BalanceKnown)); err != nil {
 		return obs, err
+	}
+	if a.store != nil && outcome.Outcome == workbuddy.CheckinClaimed &&
+		outcome.CreditKnown && !outcome.CreditDelayed && outcome.Credit > 0 {
+		if err := freetokens.RecordCheckinReceipt(ctx, a.store.DB(), key.Target, accountID,
+			obs.Day, a.now(), outcome.Credit); err != nil {
+			return obs, err
+		}
 	}
 	// Some successful check-in payloads only return a credit delta. Refresh the
 	// read-only quota view immediately so the account card is not left blank.

@@ -1,0 +1,2304 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QKA · 免费额度页原型</title>
+<style>
+/* ============================================================
+   QKA 免费额度页 · 交互原型（只做设计验证，未接生产代码）
+   主参考：Magpie 桌面工具语言（安静、紧凑、1px 细线分层、单一强调色）
+   令牌：沿用 internal/gui/frontend/assets/qka-ui.css 的项目值，
+        字体用系统栈代替内置的 QKA Sans SC（原型离线单文件）。
+   ============================================================ */
+:root {
+  color-scheme: light;
+  --bg: #fafafa;
+  --bg2: #f1f1f2;
+  --card: #ffffff;
+  --card2: #f7f7f8;
+  --ink: #111112;
+  --ink2: #4a4a50;
+  --ink3: #85858c;
+  --line: #e4e4e7;
+  --line2: #ececef;
+  --line-strong: #d2d2d7;
+  --track: #f1f1f4;
+  --pill: #f1f1f2;
+  --pill-hover: #e9e9ee;
+  --accent: #1f7a8c;
+  --accent-fg: #ffffff;
+  --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+  --ok: #2f7d53;
+  --ok-soft: color-mix(in srgb, var(--ok) 12%, transparent);
+  --warn: #b25000;
+  --warn-soft: color-mix(in srgb, var(--warn) 12%, transparent);
+  --bad: #c4403d;
+  --bad-soft: color-mix(in srgb, var(--bad) 10%, transparent);
+  --shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 12px 40px -12px rgba(0, 0, 0, .18);
+  --shadow-pop: 0 1px 2px rgba(0, 0, 0, .06), 0 16px 44px -14px rgba(0, 0, 0, .28);
+  --r-sm: 8px;
+  --r-md: 10px;
+  --r-lg: 12px;
+  --fs-xs: 10.5px;
+  --fs-sm: 11.5px;
+  --fs-md: 12.5px;
+  --fs-base: 13px;
+  --fs-lg: 14px;
+  --fs-xl: 16px;
+  --fs-2xl: 20px;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui,
+          "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei",
+          "Noto Sans CJK SC", sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --page-x: 24px;
+  --page-max: 1000px;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --ease-out: cubic-bezier(.23, 1, .32, 1);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b0b0c;
+  --bg2: #121214;
+  --card: #161618;
+  --card2: #1b1b1e;
+  --ink: #f2f2f3;
+  --ink2: #bdbdc4;
+  --ink3: #8f8f98;
+  --line: #26262a;
+  --line2: #202024;
+  --line-strong: #38383a;
+  --track: #2d2d33;
+  --pill: #2d2d33;
+  --pill-hover: #36363d;
+  --accent: #4aa3b5;
+  --accent-fg: #0b0b0c;
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  --ok: #58b985;
+  --ok-soft: color-mix(in srgb, var(--ok) 14%, transparent);
+  --warn: #e0a24a;
+  --warn-soft: color-mix(in srgb, var(--warn) 14%, transparent);
+  --bad: #e57370;
+  --bad-soft: color-mix(in srgb, var(--bad) 14%, transparent);
+  --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 12px 40px -12px rgba(0, 0, 0, .6);
+  --shadow-pop: 0 1px 2px rgba(0, 0, 0, .4), 0 16px 44px -14px rgba(0, 0, 0, .7);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+/* hidden 必须压过组件自身的 display：作者样式优先级高于浏览器默认的
+   [hidden]{display:none}，漏掉这条会让空的状态条/抽屉露出一条空壳。 */
+[hidden] { display: none !important; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: var(--fs-base)/1.45 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+button, input { font: inherit; color: inherit; }
+a { color: inherit; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+/* ---------- 应用外壳 ---------- */
+.topbar {
+  position: sticky; top: 0; z-index: 30;
+  background: color-mix(in srgb, var(--bg) 86%, transparent);
+  backdrop-filter: saturate(180%) blur(12px);
+  border-bottom: 1px solid var(--line);
+}
+.topbar-inner {
+  max-width: var(--page-max); margin: 0 auto; padding: 0 var(--page-x);
+  height: 46px; display: flex; align-items: center; gap: 18px;
+}
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: var(--fs-lg); }
+.brand-mark {
+  width: 24px; height: 24px; border-radius: 7px; background: var(--ink); color: var(--bg);
+  display: grid; place-items: center; font-size: var(--fs-md); font-weight: 700;
+}
+.nav { display: flex; align-items: center; gap: 2px; flex: 1; min-width: 0; overflow: hidden; }
+.nav button {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 26px; padding: 0 10px; border: 0; border-radius: var(--r-sm);
+  background: transparent; color: var(--ink2); font-size: var(--fs-md); cursor: pointer;
+  transition: background 140ms var(--ease), color 140ms var(--ease);
+}
+.nav button:hover { background: var(--pill-hover); color: var(--ink); }
+.nav button.active {
+  background: var(--card); color: var(--ink); font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .12);
+}
+.nav svg { width: 15px; height: 15px; flex: none; }
+.topbar-tools { display: flex; gap: 2px; }
+.icon-btn {
+  width: 28px; height: 28px; border: 0; border-radius: var(--r-sm); background: transparent;
+  color: var(--ink2); display: grid; place-items: center; cursor: pointer;
+  transition: background 140ms var(--ease);
+}
+.icon-btn:hover { background: var(--pill-hover); color: var(--ink); }
+.icon-btn svg { width: 16px; height: 16px; }
+
+.page { max-width: var(--page-max); margin: 0 auto; padding: 20px var(--page-x) 56px; }
+
+/* ---------- 页头 ---------- */
+.page-head { display: flex; align-items: flex-start; gap: 20px; margin-bottom: 16px; }
+.page-head .copy { flex: 1; min-width: 0; }
+.page-head h1 { margin: 0 0 4px; font-size: var(--fs-2xl); font-weight: 650; letter-spacing: -.01em; }
+.page-head p { margin: 0; color: var(--ink2); font-size: var(--fs-md); max-width: 68ch; }
+.page-head p b { color: var(--ink); font-weight: 600; }
+.page-head .end { display: flex; align-items: center; gap: 8px; flex: none; }
+.pill {
+  display: inline-flex; align-items: center; height: 26px; padding: 0 10px;
+  border-radius: 13px; background: var(--bg2); color: var(--ink2); font-size: var(--fs-sm);
+}
+
+/* ---------- 按钮 ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  height: 26px; padding: 0 12px; border-radius: 13px; cursor: pointer;
+  border: 1px solid var(--line-strong); background: var(--card); color: var(--ink);
+  font-size: var(--fs-md); font-weight: 600; white-space: nowrap;
+  transition: background 140ms var(--ease), border-color 140ms var(--ease), transform 120ms var(--ease);
+}
+.btn:hover { background: var(--card2); border-color: var(--ink3); }
+.btn:active { transform: scale(.96); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.btn.primary:hover { background: color-mix(in srgb, var(--accent) 88%, #000); border-color: transparent; }
+.btn:disabled { opacity: .55; cursor: not-allowed; transform: none; }
+.btn svg { width: 13px; height: 13px; }
+
+/* ---------- 概览条 ---------- */
+.hero { display: grid; grid-template-columns: 196px 1fr; gap: 10px; margin-bottom: 14px; }
+.hero-lead {
+  border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--card);
+  padding: 12px 14px; display: flex; flex-direction: column; justify-content: center; gap: 2px;
+}
+.hero-label { font-size: var(--fs-sm); color: var(--ink3); }
+.hero-value {
+  font-size: 26px; font-weight: 680; letter-spacing: -.02em;
+  font-variant-numeric: tabular-nums; line-height: 1.15;
+}
+.hero-note { font-size: var(--fs-xs); color: var(--ink3); line-height: 1.4; }
+.hero-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.stat {
+  position: relative; text-align: left; cursor: pointer;
+  border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--card);
+  padding: 11px 12px; display: flex; flex-direction: column; gap: 1px;
+  transition: border-color 140ms var(--ease), background 140ms var(--ease), transform 120ms var(--ease);
+}
+.stat:hover { border-color: var(--line-strong); background: var(--card2); }
+.stat:active { transform: scale(.985); }
+.stat[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.stat-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.stat-num {
+  font-size: var(--fs-2xl); font-weight: 660; letter-spacing: -.02em;
+  font-variant-numeric: tabular-nums; line-height: 1.2;
+}
+.stat[aria-pressed="true"] .stat-num { color: var(--accent); }
+.stat-check { width: 15px; height: 15px; color: var(--accent); opacity: 0; }
+.stat-check svg { width: 15px; height: 15px; display: block; }
+.stat[aria-pressed="true"] .stat-check { opacity: 1; }
+.stat-label { font-size: var(--fs-base); font-weight: 600; }
+.stat-hint { font-size: var(--fs-xs); color: var(--ink3); line-height: 1.35; }
+
+/* ---------- 工具条 ---------- */
+.toolbar {
+  position: sticky; top: 46px; z-index: 20;
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 0; margin-bottom: 8px;
+  background: color-mix(in srgb, var(--bg) 90%, transparent);
+  backdrop-filter: saturate(180%) blur(12px);
+  border-bottom: 1px solid var(--line2);
+}
+.search { position: relative; flex: 1; max-width: 320px; }
+.search svg {
+  position: absolute; left: 9px; top: 50%; transform: translateY(-50%);
+  width: 14px; height: 14px; color: var(--ink3); pointer-events: none;
+}
+.search input {
+  width: 100%; height: 28px; padding: 0 10px 0 28px;
+  border: 1px solid transparent; border-radius: var(--r-sm);
+  background: var(--track); color: var(--ink); font-size: var(--fs-md);
+  transition: background 140ms var(--ease), border-color 140ms var(--ease);
+}
+.search input::placeholder { color: var(--ink3); }
+.search input:focus {
+  background: var(--card); border-color: var(--accent); outline: none;
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.toolbar-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.count { font-size: var(--fs-sm); color: var(--ink3); font-variant-numeric: tabular-nums; }
+.sort { position: relative; }
+.sort-menu {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; min-width: 156px;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md);
+  box-shadow: var(--shadow-pop); padding: 4px;
+}
+.sort-menu button {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent;
+  font-size: var(--fs-md); color: var(--ink); cursor: pointer; text-align: left;
+}
+.sort-menu button:hover { background: var(--pill-hover); }
+.sort-menu button[aria-selected="true"] { color: var(--accent); font-weight: 600; }
+
+/* ---------- 横幅 ---------- */
+.banner {
+  display: flex; align-items: center; gap: 8px;
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--line));
+  background: var(--warn-soft); color: var(--ink);
+  border-radius: var(--r-md); padding: 8px 10px; margin-bottom: 10px;
+  font-size: var(--fs-md);
+}
+.banner svg { width: 15px; height: 15px; color: var(--warn); flex: none; }
+.banner .banner-text { flex: 1; min-width: 0; }
+.banner .btn { height: 24px; font-size: var(--fs-sm); }
+
+/* ---------- 列表 ---------- */
+.list { display: flex; flex-direction: column; gap: 12px; }
+.group {
+  border: 1px solid var(--line); border-radius: var(--r-lg);
+  background: var(--card); overflow: hidden;
+}
+.group-head {
+  display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+  padding: 10px 14px; border-bottom: 1px solid var(--line2); background: var(--card2);
+}
+.group-title { font-size: var(--fs-lg); font-weight: 650; }
+.group-count {
+  font-size: var(--fs-sm); color: var(--ink3); font-variant-numeric: tabular-nums;
+  padding: 1px 7px; border-radius: 10px; background: var(--bg2);
+}
+.group-hint { font-size: var(--fs-sm); color: var(--ink3); }
+
+.row {
+  display: grid; grid-template-columns: 32px minmax(0, 1fr) auto auto;
+  align-items: start; gap: 0 12px;
+  padding: 11px 14px; border-top: 1px solid var(--line2);
+  transition: background 140ms var(--ease);
+}
+.row:first-child { border-top: 0; }
+.row:hover { background: var(--card2); }
+.avatar {
+  width: 32px; height: 32px; border-radius: 9px; background: var(--bg2); color: var(--ink2);
+  display: grid; place-items: center; font-size: var(--fs-md); font-weight: 600;
+}
+.row[data-tier="ready"] .avatar { background: var(--accent-soft); color: var(--accent); }
+.row-main { min-width: 0; }
+.row-line1 { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.kind {
+  display: inline-flex; align-items: center; height: 17px; padding: 0 6px;
+  border-radius: 5px; background: var(--bg2); color: var(--ink3);
+  font-size: var(--fs-sm); flex: none;
+}
+.kind.warn { background: var(--warn-soft); color: var(--warn); }
+.done-chip {
+  display: inline-flex; align-items: center; gap: 3px; height: 17px; padding: 0 6px;
+  border-radius: 5px; background: var(--ok-soft); color: var(--ok);
+  font-size: var(--fs-sm); flex: none;
+}
+.done-chip svg { width: 11px; height: 11px; }
+.badge-chip {
+  display: inline-flex; align-items: center; gap: 4px; height: 17px; padding: 0 6px;
+  border-radius: 5px; background: var(--bg2); color: var(--ink2);
+  font-size: var(--fs-sm); flex: none;
+}
+.badge-chip .dot { width: 7px; height: 7px; border-radius: 50%; }
+.badge-chip svg { width: 11px; height: 11px; }
+.badge-chip-ready { background: var(--ok-soft); color: var(--ok); font-weight: 600; }
+.title-link {
+  display: inline-flex; align-items: baseline; gap: 4px; min-width: 0;
+  max-width: 100%;
+  font-size: var(--fs-base); font-weight: 600; text-decoration: none;
+  border-bottom: 1px solid transparent;
+}
+.title-text { min-width: 0; overflow-wrap: anywhere; }
+.title-link:hover { color: var(--accent); border-bottom-color: currentColor; }
+.title-link .ext {
+  width: 12px; height: 12px; color: var(--ink3); align-self: center; flex: none;
+  display: inline-flex;
+}
+.title-link .ext svg { width: 12px; height: 12px; display: block; }
+.title-link:hover .ext { color: var(--accent); }
+.row-detail {
+  margin: 3px 0 0; font-size: var(--fs-md); color: var(--ink2); line-height: 1.45;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.row-tags { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
+.tag {
+  display: inline-flex; align-items: center; height: 18px; padding: 0 7px;
+  border: 1px solid var(--line); border-radius: 5px; color: var(--ink3); font-size: var(--fs-sm);
+}
+.tag-more {
+  height: 18px; padding: 0 7px; border: 1px dashed var(--line-strong); border-radius: 5px;
+  background: transparent; color: var(--ink2); font-size: var(--fs-sm); cursor: pointer;
+}
+.tag-more:hover { border-color: var(--accent); color: var(--accent); }
+.row-value {
+  display: flex; flex-direction: column; align-items: flex-end; gap: 1px;
+  text-align: right; min-width: 84px;
+}
+.value { font-size: var(--fs-base); font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.value-sub {
+  font-size: var(--fs-sm); color: var(--ink3); white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 4px;
+}
+.value-sub svg { width: 12px; height: 12px; }
+.value-sub.urgent { color: var(--warn); }
+.urgent-tag { border: 1px solid currentColor; border-radius: 4px; padding: 0 3px; font-size: var(--fs-xs); }
+.row-action { display: flex; align-items: center; justify-content: flex-end; }
+
+/* ---------- 空态 / 错误 / 骨架 ---------- */
+.state {
+  border: 1px dashed var(--line-strong); border-radius: var(--r-lg);
+  padding: 26px 20px; text-align: center; background: var(--card);
+}
+.state-title { font-size: var(--fs-lg); font-weight: 600; margin-bottom: 4px; }
+.state-desc { font-size: var(--fs-md); color: var(--ink3); margin: 0 0 12px; }
+.state-actions { display: flex; gap: 8px; justify-content: center; }
+.state.error { border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
+.state.error .state-title { color: var(--bad); }
+.skeleton {
+  padding: 12px 14px; border-top: 1px solid var(--line2);
+  display: grid; grid-template-columns: 32px 1fr 84px 96px; gap: 12px; align-items: center;
+}
+.skeleton:first-child { border-top: 0; }
+.sk {
+  height: 10px; border-radius: 5px;
+  background: linear-gradient(90deg, var(--bg2) 25%, var(--line2) 37%, var(--bg2) 63%);
+  background-size: 400% 100%; animation: shimmer 1.8s infinite linear;
+}
+.sk-circle { width: 32px; height: 32px; border-radius: 9px; }
+.sk-lines { display: flex; flex-direction: column; gap: 6px; }
+@keyframes shimmer { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
+
+/* ---------- 抽屉 ---------- */
+.scrim { position: fixed; inset: 0; background: rgba(15, 15, 20, .32); z-index: 50; animation: fade 160ms var(--ease); }
+.drawer {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 51; width: min(380px, 92vw);
+  background: var(--card); border-left: 1px solid var(--line); box-shadow: var(--shadow-pop);
+  display: flex; flex-direction: column; animation: slide 220ms var(--ease-out);
+}
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes slide { from { transform: translateX(16px); opacity: .4; } to { transform: none; opacity: 1; } }
+.drawer-head {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 14px 16px 10px; border-bottom: 1px solid var(--line2);
+}
+.drawer-title { font-size: var(--fs-xl); font-weight: 650; margin: 0 0 4px; }
+.drawer-badge {
+  display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: 5px;
+  border: 1px dashed var(--line-strong); color: var(--ink3); font-size: var(--fs-xs);
+}
+.drawer-body { padding: 14px 16px; overflow-y: auto; flex: 1; }
+.drawer-foot {
+  padding: 12px 16px; border-top: 1px solid var(--line2);
+  display: flex; gap: 8px; justify-content: flex-end;
+}
+.kv { display: grid; grid-template-columns: 76px 1fr; gap: 6px 10px; font-size: var(--fs-md); margin: 0 0 14px; }
+.kv dt { color: var(--ink3); }
+.kv dd { margin: 0; }
+.drawer-desc { font-size: var(--fs-md); color: var(--ink2); line-height: 1.6; margin: 0 0 14px; }
+.target-chip {
+  display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px;
+  border-radius: 11px; background: var(--accent-soft); color: var(--accent);
+  font-size: var(--fs-sm); font-weight: 600; margin-bottom: 12px;
+}
+.bd-medal-box { display: flex; justify-content: center; padding: 6px 0 14px; }
+.bd-medal-box .medal { width: 76px; height: 94px; }
+.bd-medal-box .medal .medal-tier { font-size: 10px; margin-top: 22px; }
+.bd-medal-box .medal .medal-sym { font-size: 20px; }
+.target-chip svg { width: 12px; height: 12px; }
+.drawer-result {
+  margin-top: 12px; padding: 10px 12px; border-radius: var(--r-md);
+  background: var(--ok-soft); color: var(--ink); font-size: var(--fs-md);
+  display: flex; align-items: flex-start; gap: 7px;
+}
+.drawer-result svg { width: 15px; height: 15px; color: var(--ok); flex: none; margin-top: 1px; }
+
+/* ---------- 吐司 ---------- */
+.toast {
+  position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 60;
+  background: var(--ink); color: var(--bg); font-size: var(--fs-md);
+  padding: 8px 14px; border-radius: var(--r-md); box-shadow: var(--shadow-pop);
+  animation: toastin 200ms var(--ease-out);
+}
+@keyframes toastin {
+  from { transform: translate(-50%, 8px); opacity: 0; }
+  to { transform: translate(-50%, 0); opacity: 1; }
+}
+
+/* ---------- 原型状态演示条 ---------- */
+.devbar {
+  position: fixed; right: 16px; bottom: 16px; z-index: 45;
+  border: 1px dashed var(--line-strong); border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--card) 94%, transparent); backdrop-filter: blur(8px);
+  box-shadow: var(--shadow); font-size: var(--fs-sm);
+}
+.dev-toggle {
+  display: flex; align-items: center; gap: 6px; width: 100%;
+  padding: 6px 10px; border: 0; background: transparent; color: var(--ink2);
+  font-size: var(--fs-sm); cursor: pointer;
+}
+.dev-toggle::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.dev-body { padding: 4px 10px 10px; display: flex; flex-direction: column; gap: 8px; }
+.dev-label { display: block; color: var(--ink3); margin-bottom: 4px; }
+.dev-btns { display: flex; flex-wrap: wrap; gap: 4px; }
+.dev-btn {
+  height: 22px; padding: 0 8px; border: 1px solid var(--line); border-radius: 5px;
+  background: var(--card); color: var(--ink2); font-size: var(--fs-sm); cursor: pointer;
+}
+.dev-btn:hover { border-color: var(--line-strong); color: var(--ink); }
+.dev-btn.active {
+  border-color: var(--accent); background: var(--accent-soft);
+  color: var(--accent); font-weight: 600;
+}
+
+.footnote { margin: 18px 2px 0; font-size: var(--fs-sm); color: var(--ink3); line-height: 1.6; }
+.footnote a { color: var(--ink2); }
+
+/* ---------- 视图切换（额度列表 / 我的徽章） ---------- */
+.viewswitch { display: inline-flex; padding: 3px; gap: 2px; border-radius: var(--r-md); background: var(--bg2); }
+.vs-btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 26px; padding: 0 12px; border: 0; border-radius: 7px;
+  background: transparent; color: var(--ink2); font-size: var(--fs-md); font-weight: 600; cursor: pointer;
+  transition: background 140ms var(--ease), color 140ms var(--ease);
+}
+.vs-btn svg { width: 14px; height: 14px; }
+.vs-btn:hover { color: var(--ink); }
+.vs-btn[aria-pressed="true"] { background: var(--card); color: var(--accent); box-shadow: var(--shadow); }
+.vs-btn .vs-count { font-size: var(--fs-xs); color: var(--ink3); font-weight: 700; font-variant-numeric: tabular-nums; }
+.vs-btn[aria-pressed="true"] .vs-count { color: var(--accent); }
+
+/* ---------- 徽章槽（未点亮） ---------- */
+.badge-slot {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 14px 10px 12px; border: 1px dashed var(--line-strong); border-radius: var(--r-lg);
+  background: var(--bg2); text-align: center; transition: border-color 140ms var(--ease), background 140ms var(--ease);
+}
+.badge-slot:hover { border-color: var(--accent); background: var(--card2); }
+.badge-slot:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---------- 徽章奖牌（纯几何 + 文字，五档造型） ---------- */
+.medal {
+  position: relative; width: 54px; height: 68px; flex: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  /* 八角盾形：道馆徽章的经典轮廓 */
+  clip-path: polygon(50% 0%, 88% 14%, 100% 42%, 88% 86%, 50% 100%, 12% 86%, 0% 42%, 12% 14%);
+  color: #fff;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .22));
+}
+/* 顶部挂环：徽章挂在环上，档次越高环越亮 */
+.medal::before {
+  content: ""; position: absolute; top: -7px; left: 50%; transform: translateX(-50%);
+  width: 15px; height: 15px; border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, rgba(255,255,255,.9), rgba(255,255,255,.25) 60%, rgba(0,0,0,.15));
+  box-shadow: inset 0 -1px 2px rgba(0,0,0,.35), 0 0 0 2.5px rgba(255,255,255,.22);
+}
+.medal::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(150deg, rgba(255,255,255,.45), transparent 42%, rgba(0,0,0,.2));
+  pointer-events: none;
+}
+.medal .medal-tier {
+  position: relative; z-index: 1; margin-top: 14px;
+  font-size: 9px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase;
+  line-height: 1; text-shadow: 0 1px 1px rgba(0,0,0,.35);
+}
+.medal .medal-sym { position: relative; z-index: 1; font-size: 15px; font-weight: 700; line-height: 1.1; margin-top: 1px; }
+
+/* 五档配色（炉石体系） */
+.medal.plain { background: linear-gradient(160deg, #f7f7f8, #dcdce0 55%, #c8c8cf); color: #5c5c64; }
+.medal.plain::before { background: radial-gradient(circle at 34% 30%, #fff, #c8c8cf 60%, #a9a9b2); box-shadow: inset 0 -1px 2px rgba(0,0,0,.3), 0 0 0 2px rgba(0,0,0,.06); }
+.medal.rare { background: linear-gradient(160deg, #6aa6ff, #3a7ce0 55%, #2c5fb4); }
+.medal.epic { background: linear-gradient(160deg, #b98bff, #8a55d6 55%, #6a3cb4); }
+.medal.legendary { background: linear-gradient(160deg, #ffd66e, #f0a92e 55%, #c87f12); }
+.medal.diamond {
+  background: linear-gradient(150deg, #f2f8ff, #a9c6ee 30%, #6f9fd6 55%, #cfe2f7 80%, #ffffff);
+  background-size: 200% 200%; animation: diaSheen 6s linear infinite;
+}
+.medal.diamond .medal-tier { color: #1f5f8f; text-shadow: 0 1px 0 rgba(255,255,255,.6); }
+.medal.diamond .medal-sym { color: #2f6fa8; }
+@keyframes diaSheen { 0% { background-position: 0% 0; } 100% { background-position: 200% 0; } }
+/* 钻石档追加切面光点，强化「白金」质感 */
+.medal.diamond::after { background: linear-gradient(120deg, rgba(255,255,255,.85), rgba(180,210,245,.2) 40%, rgba(255,255,255,.6) 60%, transparent); }
+
+/* 已点亮 / 未点亮 */
+.medal.obtained { box-shadow: 0 4px 10px -3px rgba(0,0,0,.35); }
+.medal.obtained::before { animation: medPop .5s var(--ease-out) both; }
+@keyframes medPop { 0% { transform: translateX(-50%) scale(0); } 60% { transform: translateX(-50%) scale(1.25); } 100% { transform: translateX(-50%) scale(1); } }
+.badge-slot.is-obtained { border-style: solid; border-color: var(--line); background: var(--card); }
+
+/* 未点亮：整体灰度、压低，不抢已点亮的视觉 */
+.badge-slot.is-ghost .medal { filter: grayscale(1) opacity(.32); }
+.badge-slot.is-ghost .badge-name { color: var(--ink3); }
+.badge-slot.is-ghost .badge-meta { color: var(--ink3); opacity: .7; }
+
+.badge-name { font-size: var(--fs-md); font-weight: 600; line-height: 1.3; }
+.badge-meta { font-size: var(--fs-xs); color: var(--ink2); line-height: 1.3; }
+.badge-progress { width: 100%; height: 4px; border-radius: 999px; background: var(--line2); overflow: hidden; margin-top: 4px; }
+.badge-progress i { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
+.badge-progress.is-full i { background: var(--ok); }
+.badge-hint { font-size: var(--fs-xs); color: var(--ink3); line-height: 1.3; margin-top: 3px; }
+.badge-tier-chip {
+  display: inline-flex; align-items: center; gap: 3px; height: 17px; padding: 0 6px;
+  border-radius: 5px; font-size: var(--fs-xs); font-weight: 700;
+}
+.badge-tier-chip .dot { width: 7px; height: 7px; border-radius: 50%; }
+
+/* ---------- 集章册 ---------- */
+.deck {
+  border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--card); overflow: hidden;
+}
+.deck-head {
+  display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+  padding: 10px 14px; border-bottom: 1px solid var(--line2); background: var(--card2);
+}
+.deck-title { font-size: var(--fs-lg); font-weight: 650; }
+.deck-sub { font-size: var(--fs-sm); color: var(--ink3); }
+.deck-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px;
+  padding: 14px;
+}
+
+/* ---------- 道馆分区 ---------- */
+.gym-sec {
+  border-top: 1px solid var(--line2); padding: 14px;
+}
+.gym-sec:first-child { border-top: 0; padding-top: 4px; }
+.gym-head {
+  display: flex; align-items: center; gap: 11px; margin-bottom: 12px;
+}
+.gym-medal { width: 46px; height: 56px; clip-path: polygon(50% 0, 100% 8%, 100% 100%, 0 100%, 0 8%); }
+.gym-medal .medal-tier { font-size: 8px; margin-top: 14px; }
+.gym-medal .medal-sym { font-size: 13px; }
+.gym-title-wrap { min-width: 0; flex: 1; }
+.gym-name { font-size: var(--fs-lg); font-weight: 650; margin-bottom: 5px; }
+.gym-prog { display: flex; align-items: center; gap: 8px; }
+.gym-bar { flex: 1; max-width: 180px; height: 5px; border-radius: 999px; background: var(--track); overflow: hidden; }
+.gym-bar i { display: block; height: 100%; border-radius: 999px; background: var(--accent); transition: width .5s var(--ease-out); }
+.gym-prog-text { font-size: var(--fs-xs); color: var(--ink3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* ---------- 宠物能量条 ---------- */
+.pet-panel {
+  margin-bottom: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--card);
+}
+.pet-panel-head { display: flex; align-items: center; gap: 8px; }
+.pet-avatar {
+  width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center;
+  font-size: var(--fs-lg); font-weight: 800; color: #fff; flex: none;
+}
+.pet-name { font-size: var(--fs-md); font-weight: 650; }
+.pet-stage { font-size: var(--fs-xs); color: var(--ink3); margin-left: auto; font-variant-numeric: tabular-nums; }
+.pet-energy { margin-top: 9px; }
+.pet-energy-top { display: flex; align-items: center; justify-content: space-between; font-size: var(--fs-xs); color: var(--ink3); margin-bottom: 4px; }
+.pet-energy-top b { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+.pet-bar { height: 7px; border-radius: 999px; background: var(--track); overflow: hidden; }
+.pet-bar i { display: block; height: 100%; border-radius: 999px; transition: width .5s var(--ease-out); }
+.pet-balls { margin-top: 9px; display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--ink3); }
+.pet-ball { display: inline-flex; align-items: center; gap: 3px; }
+.pet-ball .pb-dot { width: 12px; height: 12px; border-radius: 50%; background: linear-gradient(160deg, var(--accent), #16505e); box-shadow: inset 0 -1px 2px rgba(0,0,0,.3); }
+.pet-ball.owned .pb-dot { background: linear-gradient(160deg, #f0a92e, #c87f12); }
+
+/* 奖牌 mini（榜单用的小色块，不显示文字） */
+.medal.mini { width: 14px; height: 17px; clip-path: polygon(50% 0, 100% 10%, 100% 100%, 0 100%, 0 10%); }
+.medal.mini::before, .medal.mini::after { display: none; }
+.medal.mini .medal-tier, .medal.mini .medal-sym { display: none; }
+
+/* ---------- 宠物列表（已解锁 / 未解锁） ---------- */
+.pet-list { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 11px; }
+.pet-card {
+  display: flex; align-items: center; gap: 10px; padding: 9px 12px 9px 9px;
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card2); position: relative;
+}
+.pet-avatar { width: 34px; height: 34px; border-radius: 10px; font-size: 18px; }
+.pet-card-info { min-width: 0; }
+.pet-card-name { font-size: var(--fs-md); font-weight: 650; }
+.pet-card-note { font-size: var(--fs-xs); color: var(--ink3); margin-top: 1px; }
+.pet-card-stages { display: flex; gap: 4px; margin-top: 3px; }
+.pet-stage-pill {
+  display: inline-flex; align-items: center; gap: 3px; font-size: var(--fs-xs); color: var(--ink3);
+}
+.pet-stage-pill .psp-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--line-strong); }
+.pet-stage-pill.cur { color: var(--ink2); font-weight: 600; }
+.pet-stage-pill.cur .psp-dot { background: var(--ok); }
+.pet-card-tag {
+  align-self: flex-start; font-size: var(--fs-xs); font-weight: 700; padding: 1px 7px; border-radius: 5px;
+  background: var(--ok-soft); color: var(--ok);
+}
+.pet-card-tag.egg { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); }
+
+.pet-locked { margin-top: 12px; }
+.pet-locked-title { font-size: var(--fs-sm); color: var(--ink3); margin-bottom: 8px; }
+.pet-locked-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.pet-lock {
+  display: flex; align-items: center; gap: 9px; padding: 8px 10px;
+  border: 1px dashed var(--line-strong); border-radius: var(--r-md); background: var(--bg2);
+}
+.pet-avatar-lock {
+  background: var(--card2); color: var(--ink3); font-size: 15px; font-weight: 700;
+}
+.pet-lock-info { min-width: 0; flex: 1; }
+.pet-lock-name { font-size: var(--fs-md); font-weight: 600; }
+.pet-lock-note { font-size: var(--fs-xs); color: var(--ink3); margin-top: 1px; }
+.pet-lock-how { font-size: var(--fs-xs); color: var(--ink3); line-height: 1.35; margin-top: 1px; }
+.pet-lock .pet-card-tag.egg { align-self: center; }
+
+/* ---------- 稀有度图例 + 筛选 ---------- */
+.legend {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  padding: 9px 14px; border-bottom: 1px solid var(--line2); background: var(--card2);
+  font-size: var(--fs-sm);
+}
+.legend-label { color: var(--ink3); margin-right: 2px; }
+.legend-btn {
+  display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px;
+  border: 1px solid var(--line); border-radius: 11px; background: var(--card); color: var(--ink2);
+  font-size: var(--fs-sm); cursor: pointer;
+}
+.legend-btn:hover { border-color: var(--line-strong); }
+.legend-btn[aria-pressed="true"] { border-color: currentColor; color: var(--ink); font-weight: 600; }
+.legend-btn .dot { width: 8px; height: 8px; border-radius: 50%; }
+.legend-btn .n { font-variant-numeric: tabular-nums; color: var(--ink3); }
+.legend-btn[aria-pressed="true"] .n { color: var(--ink2); }
+
+/* ---------- 榜单 ---------- */
+.board { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--card); overflow: hidden; margin-bottom: 14px; }
+.board-head { display: flex; align-items: baseline; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line2); }
+.board-title { font-size: var(--fs-lg); font-weight: 650; }
+.board-sub { font-size: var(--fs-sm); color: var(--ink3); }
+.board-opt { margin-left: auto; }
+.board-list { display: flex; flex-direction: column; }
+.board-row {
+  display: grid; grid-template-columns: 34px minmax(0, 1fr) auto auto; align-items: center; gap: 10px;
+  padding: 9px 14px; border-top: 1px solid var(--line2);
+}
+.board-row:first-child { border-top: 0; }
+.board-row:hover { background: var(--card2); }
+.rank {
+  width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center;
+  font-size: var(--fs-sm); font-weight: 700; font-variant-numeric: tabular-nums; background: var(--bg2); color: var(--ink2);
+}
+.rank.r1 { background: linear-gradient(160deg, #ffd66e, #f0a92e); color: #5a3d05; }
+.rank.r2 { background: linear-gradient(160deg, #e6e9ee, #b9bfc9); color: #4a4f57; }
+.rank.r3 { background: linear-gradient(160deg, #e0a06a, #b87138); color: #4a2608; }
+.board-name { font-size: var(--fs-md); font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-name .you-tag { font-size: var(--fs-xs); color: var(--accent); font-weight: 700; margin-left: 5px; }
+.board-medals { display: flex; gap: 3px; }
+.board-medals .mini { width: 14px; height: 17px; clip-path: polygon(50% 0, 100% 10%, 100% 100%, 0 100%, 0 10%); display: block; }
+.board-val { font-size: var(--fs-md); font-weight: 650; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.board-val-sub { font-size: var(--fs-xs); color: var(--ink3); display: block; font-weight: 500; }
+.board-foot { padding: 10px 14px; border-top: 1px solid var(--line2); font-size: var(--fs-sm); color: var(--ink3); background: var(--card2); }
+
+/* 稀有度筛选在卡册工具条里的紧凑样式 */
+.filter-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+/* ---------- 响应式 ---------- */
+@media (max-width: 900px) {
+  .hero { grid-template-columns: 1fr; }
+  .hero-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 780px) {
+  .row { grid-template-columns: 32px minmax(0, 1fr); row-gap: 8px; }
+  .row-value, .row-action { grid-column: 2; }
+  .row-value { flex-direction: row; align-items: baseline; text-align: left; gap: 8px; }
+  .row-action { justify-content: flex-start; }
+  .toolbar { flex-wrap: wrap; }
+  .search { max-width: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand"><span class="brand-mark">Q</span><span>Quota Keepalive</span></div>
+    <nav class="nav" id="nav" aria-label="主导航">
+      <button type="button" data-tab="apps">
+        <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2.5" y="2.5" width="4.2" height="4.2" rx="1" stroke="currentColor" stroke-width="1.25"/><rect x="9.3" y="2.5" width="4.2" height="4.2" rx="1" stroke="currentColor" stroke-width="1.25"/><rect x="2.5" y="9.3" width="4.2" height="4.2" rx="1" stroke="currentColor" stroke-width="1.25"/><rect x="9.3" y="9.3" width="4.2" height="4.2" rx="1" stroke="currentColor" stroke-width="1.25"/></svg>
+        应用管理
+      </button>
+      <button type="button" data-tab="speed">
+        <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.7 11.6a6 6 0 1 1 10.6 0" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="m8 8.4 3.2-3.2" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/><circle cx="8" cy="8.7" r="1.3" fill="currentColor"/></svg>
+        Token 速度
+      </button>
+      <button type="button" data-tab="freetokens" class="active" aria-current="page">
+        <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.6 5.2h10.8v7.2a1.4 1.4 0 0 1-1.4 1.4H4a1.4 1.4 0 0 1-1.4-1.4V5.2Z" stroke="currentColor" stroke-width="1.25"/><path d="M2.6 5.2 4 2.6h8l1.4 2.6M6.1 8.1v2.6M9.9 8.1v2.6" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg>
+        免费额度
+      </button>
+      <button type="button" data-tab="pet">
+        <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M5.1 7.2c-1.6-1.2-3.5-1.5-3.2.6.2 1.5 1.4 2.2 2.6 2.1M10.9 7.2c1.6-1.2 3.5-1.5 3.2-.6-.2 1.5-1.4 2.2-2.6 2.1M5.7 5.1c-.4-1.6.1-3 1.5-2.3.9.5 1.4 1.2 1.6 1.7M10.3 5.1c.4-1.6-.1-3-1.5-2.3-.9.5-1.4 1.2-1.6 1.7M4.7 9.2c.3 2.3 1.5 3.6 3.3 3.6s3-1.3 3.3-3.6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        宠物设置
+      </button>
+      <button type="button" data-tab="logs">
+        <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 3.5h10M3 6.5h7M3 9.5h10M3 12.5h6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+        日志
+      </button>
+      <button type="button" data-tab="settings">
+        <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="2.2" stroke="currentColor" stroke-width="1.25"/><path d="M8 1.8v1.4M8 12.8v1.4M14.2 8h-1.4M3.2 8H1.8M12.4 3.6l-1 1M4.6 11.4l-1 1M12.4 12.4l-1-1M4.6 4.6l-1-1" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg>
+        设置
+      </button>
+    </nav>
+    <div class="topbar-tools">
+      <button class="icon-btn" type="button" id="top-search" title="跳到搜索框" aria-label="搜索">
+        <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7.2" cy="7.2" r="4.4" stroke="currentColor" stroke-width="1.3"/><path d="m10.6 10.6 2.8 2.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+      </button>
+      <button class="icon-btn" type="button" id="top-refresh" title="刷新" aria-label="刷新">
+        <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M13.2 8a5.2 5.2 0 1 1-1.8-3.9" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M13.4 2.7v3.3h-3.3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="page">
+  <div class="page-head">
+    <div class="copy">
+      <h1>免费额度</h1>
+      <p>来自 AIHOT · Token 羊毛的官方免费额度。<b>标题点开 AIHOT 原文</b>；<b>右侧按钮</b>在 QKA 里签到或登录，没有插件的打开官网领取页。</p>
+    </div>
+    <div class="end">
+      <span class="pill" id="updated">尚未加载</span>
+      <button class="btn" type="button" id="refresh">刷新</button>
+    </div>
+  </div>
+
+  <section class="hero" aria-label="额度概览">
+    <div class="hero-lead">
+      <span class="hero-label">今日可得</span>
+      <span class="hero-value" id="today-yuan">—</span>
+      <span class="hero-note" id="today-note">按 AIHOT 折算</span>
+    </div>
+    <div class="hero-stats" id="stats" role="group" aria-label="按可执行性筛选"></div>
+  </section>
+
+  <div class="toolbar">
+    <div class="search">
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7.2" cy="7.2" r="4.4" stroke="currentColor" stroke-width="1.3"/><path d="m10.6 10.6 2.8 2.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+      <input id="search" type="search" placeholder="搜索厂商 / 额度 / 门槛" aria-label="搜索免费额度">
+    </div>
+    <div class="viewswitch" id="viewswitch" role="group" aria-label="视图切换">
+      <button class="vs-btn" type="button" data-view="list" aria-pressed="true">
+        <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.6 4h10.8M2.6 8h10.8M2.6 12h7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+        额度列表<span class="vs-count" id="vs-count-list">0</span>
+      </button>
+      <button class="vs-btn" type="button" data-view="deck" aria-pressed="false">
+        <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="7.2" r="4.4" stroke="currentColor" stroke-width="1.3"/><path d="M5 12.6c0-1.8 1.3-3.2 3-3.2s3 1.4 3 3.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+        我的徽章<span class="vs-count" id="vs-count-deck">0</span>
+      </button>
+    </div>
+    <div class="toolbar-right">
+      <span class="count" id="count"></span>
+      <div class="sort">
+        <button class="btn" type="button" id="sort-btn" aria-haspopup="listbox" aria-expanded="false">按价值</button>
+        <div class="sort-menu" id="sort-menu" role="listbox" aria-label="排序方式" hidden></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="banner" id="banner" hidden></div>
+  <div class="list" id="list"></div>
+
+  <div id="deck-view" hidden>
+    <div class="pet-panel" id="pet-panel"></div>
+    <div class="board" id="board"></div>
+    <section class="deck" id="deck" aria-label="我的徽章集章册"></section>
+  </div>
+
+  <p class="footnote">
+    数据来自 <a href="https://aihot.news/free-tokens" target="_blank" rel="noopener noreferrer">AIHOT · Token 羊毛</a>，
+    按 AIHOT 条款仅供个人使用；额度与截止时间以官方为准。本页是设计原型，数据为 Mock。
+  </p>
+</main>
+
+<div class="scrim" id="scrim" hidden></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" hidden>
+  <div class="drawer-head">
+    <div style="flex:1;min-width:0">
+      <h2 class="drawer-title" id="drawer-title">—</h2>
+      <span class="drawer-badge">原型模拟 · 非真实操作</span>
+    </div>
+    <button class="icon-btn" type="button" id="drawer-close" aria-label="关闭">
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4.4 4.4 11.6 11.6M11.6 4.4 4.4 11.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+  <div class="drawer-foot" id="drawer-foot"></div>
+</aside>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<div class="devbar" id="devbar">
+  <button class="dev-toggle" type="button" id="dev-toggle" aria-expanded="false">原型状态演示</button>
+  <div class="dev-body" id="dev-body" hidden>
+    <div>
+      <span class="dev-label">数据状态</span>
+      <div class="dev-btns" id="dev-modes">
+        <button class="dev-btn active" type="button" data-mode="ok">正常</button>
+        <button class="dev-btn" type="button" data-mode="loading">加载中</button>
+        <button class="dev-btn" type="button" data-mode="stale">刷新失败</button>
+        <button class="dev-btn" type="button" data-mode="error">完全失败</button>
+        <button class="dev-btn" type="button" data-mode="empty">空数据</button>
+      </div>
+    </div>
+    <div>
+      <span class="dev-label">主题</span>
+      <div class="dev-btns" id="dev-themes">
+        <button class="dev-btn active" type="button" data-theme="light">浅色</button>
+        <button class="dev-btn" type="button" data-theme="dark">深色</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script id="fixture" type="application/json">
+{
+  "server_now": "2026-12-03T10:24:00+08:00",
+  "fetched_at": "2026-12-03 10:24",
+  "basis": { "mix": "官方标价", "ratio": "按 1 USD ≈ 7.1 CNY 折算", "usdCny": 7.1 },
+  "deals": [
+    { "id": "doubao-work", "kind": "daily", "provider": "豆包", "title": "豆包工作每日签到送 200 万 Token", "detail": "每日 09:00 后在豆包工作首页点一次签到，可得 200 万 Token；连续签到 7 天额外送一次大额额度。", "url": "https://aihot.news/free-tokens#doubao-work", "tags": ["每日签到", "免绑卡", "新用户"], "validity": "每日 00:00 重置", "label": "≈¥0.8", "yuan": 0.8, "counted": true, "tier": "ready", "action": "checkin", "qka_provider": "豆包工作", "qka_provider_id": "doubao-work", "checkin": true, "signed_in": true, "enabled": true, "supported": true },
+    { "id": "minimax-code", "kind": "daily", "provider": "MiniMax", "title": "MiniMax Code 每日签到领 100 万 Token", "detail": "打开 MiniMax Code 首页点签到按钮即可领取，当日有效，过期不补。", "url": "https://aihot.news/free-tokens#minimax-code", "tags": ["每日签到", "限产品内使用"], "validity": "每日重置", "label": "≈¥0.4", "yuan": 0.4, "counted": true, "tier": "ready", "action": "checkin", "qka_provider": "MiniMax Code", "qka_provider_id": "minimax-code", "checkin": true, "signed_in": true, "enabled": true, "supported": true },
+    { "id": "codearts", "kind": "daily", "provider": "华为云码道", "title": "华为云码道每日签到送 50 次推理额度", "detail": "在 CodeArts 控制台首页点「每日签到」，可得 50 次模型推理额度。", "url": "https://aihot.news/free-tokens#codearts", "tags": ["每日签到", "免绑卡"], "validity": "每日重置", "label": "≈¥0.2", "yuan": 0.2, "counted": true, "tier": "ready", "action": "checkin", "qka_provider": "CodeArts", "qka_provider_id": "codearts", "checkin": true, "signed_in": true, "enabled": true, "supported": true },
+    { "id": "qoder", "kind": "monthly", "provider": "阿里云 Qoder", "title": "Qoder 新用户首月送 1000 次模型调用", "detail": "登录 Qoder 账号后自动发放 1000 次模型调用额度，领取后 30 天内有效。", "url": "https://aihot.news/free-tokens#qoder", "tags": ["新用户", "限产品内使用"], "validity": "首月有效", "label": "≈¥16", "yuan": 16, "counted": true, "tier": "setup", "action": "login", "qka_provider": "Qoder", "qka_provider_id": "qoder-cn", "checkin": true, "signed_in": false, "enabled": true, "supported": true },
+    { "id": "trae", "kind": "once", "provider": "字节 TRAE", "title": "TRAE 首次登录送 100 万 Token", "detail": "用字节账号登录 TRAE 即送 100 万 Token，登录后自动到账。", "url": "https://aihot.news/free-tokens#trae", "tags": ["新用户", "免绑卡"], "validity": "领取后 30 天有效", "label": "≈¥3", "yuan": 3, "counted": true, "tier": "setup", "action": "login", "qka_provider": "Trae", "qka_provider_id": "trae-cn", "checkin": true, "signed_in": false, "enabled": true, "supported": true },
+    { "id": "workbuddy", "kind": "once", "provider": "腾讯 WorkBuddy", "title": "WorkBuddy 新用户送 50 万 Token", "detail": "先在「应用管理」里启用 WorkBuddy 并登录腾讯账号，才会发放 50 万 Token。", "url": "https://aihot.news/free-tokens#workbuddy", "tags": ["新用户", "需在应用管理里启用"], "validity": "领取后 30 天有效", "label": "≈¥2", "yuan": 2, "counted": true, "tier": "setup", "action": "open-apps", "qka_provider": "WorkBuddy", "qka_provider_id": "workbuddy", "checkin": true, "signed_in": false, "enabled": false, "supported": true },
+    { "id": "autoclaw", "kind": "once", "provider": "智谱 AutoClaw", "title": "AutoClaw 注册送 300 万 Token", "detail": "注册并登录 AutoClaw 即送 300 万 Token，额度长期有效。", "url": "https://aihot.news/free-tokens#autoclaw", "tags": ["新用户"], "validity": "长期有效", "label": "≈¥11", "yuan": 11, "counted": true, "tier": "setup", "action": "login", "qka_provider": "AutoClaw", "qka_provider_id": "autoclaw-cn", "checkin": true, "signed_in": false, "enabled": true, "supported": true },
+    { "id": "zcode", "kind": "daily", "provider": "智谱 ZCode", "title": "ZCode 每日签到领 50 万 Token", "detail": "登录 ZCode 后在签到页领取每日额度，签到需要账号已登录。", "url": "https://aihot.news/free-tokens#zcode", "tags": ["每日签到", "限产品内使用"], "validity": "每日重置", "label": "≈¥0.2", "yuan": 0.2, "counted": true, "tier": "setup", "action": "login", "qka_provider": "ZCode", "qka_provider_id": "zcode", "checkin": true, "signed_in": false, "enabled": true, "supported": true },
+    { "id": "inkstone", "kind": "daily", "provider": "书生·端砚", "title": "端砚每日签到送 100 万 Token", "detail": "登录书生账号后在端砚首页完成每日签到，额度当日有效。", "url": "https://aihot.news/free-tokens#inkstone", "tags": ["每日签到", "免绑卡"], "validity": "每日重置", "label": "≈¥0.4", "yuan": 0.4, "counted": true, "tier": "setup", "action": "login", "qka_provider": "书生·端砚", "qka_provider_id": "intern-inkstone", "checkin": true, "signed_in": false, "enabled": true, "supported": true },
+    { "id": "sensenova", "kind": "once", "provider": "商汤日日新", "title": "SenseNova 新用户送 500 万 Token", "detail": "注册商汤账号并登录 SenseNova 后发放 500 万 Token。", "url": "https://aihot.news/free-tokens#sensenova", "tags": ["新用户"], "validity": "领取后 30 天有效", "label": "≈¥18", "yuan": 18, "counted": true, "tier": "setup", "action": "login", "qka_provider": "SenseNova", "qka_provider_id": "sensenova-token-plan", "checkin": false, "signed_in": false, "enabled": true, "supported": true },
+    { "id": "cloudflare-workers-ai", "kind": "daily", "provider": "Cloudflare", "title": "Workers AI 每日 100 万 Neurons", "detail": "启用 Cloudflare Workers AI 并登录后，每天赠送 100 万 Neurons。", "url": "https://aihot.news/free-tokens#cloudflare-workers-ai", "tags": ["每日重置", "需在应用管理里启用"], "validity": "每日重置", "label": "≈¥0.9", "yuan": 0.9, "counted": true, "tier": "setup", "action": "open-apps", "qka_provider": "Cloudflare Workers AI", "qka_provider_id": "cloudflare-workers-ai", "checkin": false, "signed_in": false, "enabled": false, "supported": true },
+    { "id": "zed", "kind": "once", "provider": "Zed", "title": "Zed 注册送 300 次 AI 额度", "detail": "该插件尚未在当前运行时注册出来，去应用管理确认状态后再领取。", "url": "https://aihot.news/free-tokens#zed", "tags": ["新用户"], "validity": "领取后 30 天有效", "label": "≈¥6", "yuan": 6, "counted": true, "tier": "setup", "action": "open-apps", "qka_provider": "Zed", "qka_provider_id": "", "checkin": false, "signed_in": false, "enabled": false, "supported": true },
+    { "id": "opencode-zen-free", "kind": "free", "provider": "OpenCode", "title": "OpenCode Zen 免费模型不限量", "detail": "OpenCode Zen 的免费模型不限量，登录后即可使用，无需领取动作。", "url": "https://aihot.news/free-tokens#opencode-zen-free", "tags": ["长期免费", "限产品内使用"], "validity": "长期有效", "label": "长期免费", "yuan": null, "counted": false, "tier": "setup", "action": "open-apps", "qka_provider": "OpenCode Zen Free", "qka_provider_id": "", "checkin": false, "signed_in": false, "enabled": false, "supported": true },
+    { "id": "aliyun-bailian", "kind": "once", "provider": "阿里云百炼", "title": "阿里云百炼新人部分模型各送 100 万 Token", "detail": "在百炼控制台实名认证后，新用户可领部分模型各 100 万 Token 的试用额度，自开通或获批当日起 90 天内有效。", "url": "https://aihot.news/free-tokens#aliyun-bailian", "tags": ["要实名", "只限北京地域", "需通用 API Key", "自开通或获批当日起 90 天"], "endsAt": "2026-12-30T16:00:00Z", "label": "≈¥5.4 起", "yuan": 5.4, "counted": true, "tier": "none", "action": "", "supported": false },
+    { "id": "tencent-tokenhub", "kind": "once", "provider": "腾讯云 TokenHub", "title": "腾讯云混元生 3D 新人领 100 积分", "detail": "在 TokenHub 活动页实名认证后领取混元生 3D 的 100 积分，可用于 3D 生成。", "url": "https://aihot.news/free-tokens#tencent-tokenhub", "tags": ["要实名", "限新用户"], "endsAt": "2026-12-30T16:00:00Z", "label": "100 积分", "yuan": null, "counted": false, "tier": "none", "action": "", "supported": false },
+    { "id": "ctc-stellar-maas", "kind": "once", "provider": "中国电信 星辰 MaaS", "title": "电信星辰 MaaS 领 10 亿 Token", "detail": "在星辰 MaaS 控制台用主账号领取 10 亿 Token，需在电脑端完成核销。", "url": "https://aihot.news/free-tokens#ctc-stellar-maas", "tags": ["仅主账号", "每账号限领一次", "电脑端核销"], "endsAt": "2026-12-05T16:00:00Z", "label": "10 亿 Token", "yuan": null, "counted": false, "tier": "none", "action": "", "supported": false },
+    { "id": "siliconflow", "kind": "once", "provider": "硅基流动", "title": "硅基流动实名认证送 16 元代金券", "detail": "完成硅基流动账号实名认证即送 16 元代金券，可用于模型调用抵扣。", "url": "https://aihot.news/free-tokens#siliconflow", "tags": ["要实名"], "endsAt": "2027-01-15T16:00:00Z", "label": "¥16", "yuan": 16, "counted": true, "tier": "none", "action": "", "supported": false },
+    { "id": "monkeycode", "kind": "once", "provider": "长亭 MonkeyCode", "title": "长亭 MonkeyCode 新人送 5000 积分", "detail": "注册 MonkeyCode 账号后送 5000 积分，仅限在产品内使用，领取后 30 天有效。", "url": "https://aihot.news/free-tokens#monkeycode", "tags": ["限产品内使用", "限新用户"], "validity": "领取后 30 天有效", "label": "≈¥25", "yuan": 25, "counted": true, "tier": "none", "action": "", "supported": false },
+    { "id": "hanzo", "kind": "once", "provider": "Hanzō AI", "title": "Hanzō AI 新用户送 5 美元模型调用额度", "detail": "注册即送 5 美元模型调用额度，领取后 30 天内有效；账户需保有至少 1 美元余额。", "url": "https://aihot.news/free-tokens#hanzo", "tags": ["新用户", "免绑卡", "需保有 1 美元余额"], "validity": "领取后 30 天", "label": "≈¥33", "yuan": 33, "counted": true, "tier": "none", "action": "", "supported": false },
+    { "id": "meoo", "kind": "once", "provider": "秒悟 Meoo", "title": "秒悟新用户首月 5000 积分", "detail": "新用户首月赠送 5000 积分，限产品内使用，过期不补。", "url": "https://aihot.news/free-tokens#meoo", "tags": ["首月有效", "限产品内使用"], "endsAt": "2026-10-19T16:00:00Z", "label": "5000 积分", "yuan": null, "counted": false, "tier": "none", "action": "", "supported": false },
+    { "id": "qwen-office", "kind": "once", "provider": "阿里 千问办公", "title": "千问办公首次激活桌面端送 30 天基础版", "detail": "在千问办公桌面端完成激活与新手任务，可送 30 天基础版与 500 积分。", "url": "https://aihot.news/free-tokens#qwen-office", "tags": ["限首次激活", "仅电脑端", "限产品内使用", "需完成新手任务"], "validity": "激活会员后 30 天", "label": "500 积分", "yuan": 5.4, "counted": true, "tier": "none", "action": "", "supported": false },
+    { "id": "tencent-cloudbase", "kind": "once", "provider": "腾讯云开发", "title": "微信小程序送 10 亿 Token 与 10 万张生图", "detail": "为微信小程序开通云开发即送 10 亿 Token 与 10 万张图片生成额度。", "url": "https://aihot.news/free-tokens#tencent-cloudbase", "tags": ["要实名", "限产品内使用", "需微信小程序账号", "仅限云开发内使用", "文生图", "图生图"], "endsAt": "2026-12-30T16:00:00Z", "label": "10 亿 Token", "yuan": null, "counted": false, "tier": "none", "action": "", "supported": false },
+    { "id": "kimi", "kind": "monthly", "provider": "月之暗面 Kimi", "title": "Kimi 新用户首月送 3000 万 Token", "detail": "新用户首月赠送 3000 万 Token，仅限开放平台模型调用。", "url": "https://aihot.news/free-tokens#kimi", "tags": ["限新用户", "首月有效"], "validity": "首月有效", "label": "≈¥12", "yuan": 12, "counted": true, "tier": "none", "action": "", "supported": false },
+    { "id": "zhipu-qingyan", "kind": "once", "provider": "智谱清言", "title": "智谱清言送 100 万 Token", "detail": "完成实名认证后可领 100 万 Token 额度，领取后长期有效。", "url": "https://aihot.news/free-tokens#zhipu-qingyan", "tags": ["要实名"], "validity": "长期有效", "label": "", "yuan": 4, "counted": true, "tier": "none", "action": "", "supported": false },
+    { "id": "volcengine-ark", "kind": "once", "provider": "火山引擎方舟", "title": "方舟新用户送 500 万 Token 额度", "detail": "实名认证后领取 500 万 Token 额度包，部分活动仅限华北地区账号。", "url": "https://aihot.news/free-tokens#volcengine-ark", "tags": ["需实名认证", "限华北地区"], "endsAt": "2026-12-05T16:00:00Z", "label": "≈¥9", "yuan": 9, "counted": true, "tier": "none", "action": "", "supported": false },
+    { "id": "baidu-qianfan", "kind": "monthly", "provider": "百度智能云千帆", "title": "百度智能云千帆大模型平台新用户首月赠送 100 万 ERNIE Speed 推理额度包（含自研与第三方模型）", "detail": "首月赠送 100 万 ERNIE Speed 推理额度包，需先绑定百度智能云账号。", "url": "https://aihot.news/free-tokens#baidu-qianfan", "tags": ["需绑定百度智能云", "限新用户"], "validity": "首月有效", "label": "≈¥7", "yuan": 7, "counted": true, "tier": "none", "action": "", "supported": false }
+  ],
+  "cards": {
+    "doubao-work": { "obtained": true, "streak": 12, "last": "2026-12-03" },
+    "codearts": { "obtained": true, "streak": 16, "last": "2026-12-02" },
+    "inkstone": { "obtained": true, "streak": 31, "last": "2026-12-01" },
+    "cloudflare-workers-ai": { "obtained": true, "streak": 30, "last": "2026-12-03" },
+    "qoder": { "obtained": true, "streak": 2, "last": "2026-11-28" },
+    "autoclaw": { "obtained": true, "streak": 0, "last": "2026-11-20" },
+    "siliconflow": { "obtained": true, "streak": 0, "last": "2026-11-15" },
+    "hanzo": { "obtained": true, "streak": 0, "last": "2026-11-12" },
+    "kimi": { "obtained": true, "streak": 1, "last": "2026-11-01" },
+    "zhipu-qingyan": { "obtained": true, "streak": 0, "last": "2026-10-28" },
+    "meoo": { "obtained": true, "streak": 0, "last": "2026-10-20", "ended": true },
+    "minimax-code": { "obtained": true, "streak": 5, "last": "2026-12-03" },
+    "zcode": { "obtained": true, "streak": 3, "last": "2026-11-30" },
+    "opencode-zen-free": { "obtained": true, "streak": 0, "last": "2026-11-25" }
+  }
+}
+</script>
+
+<script>
+(function () {
+  "use strict";
+
+  var FIXTURE = JSON.parse(document.getElementById("fixture").textContent);
+
+  var ICONS = {
+    external: '<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M9.6 2.6h3.8v3.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/><path d="M13.4 2.6 7.9 8.1" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M11.4 9.5v3.1a1.4 1.4 0 0 1-1.4 1.4H3.6a1.4 1.4 0 0 1-1.4-1.4V6a1.4 1.4 0 0 1 1.4-1.4h3.1" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>',
+    check: '<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3.2 8.4 6.6 11.8 12.8 4.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    arrow: '<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8h9.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M9 4.4 12.6 8 9 11.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    clock: '<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="5.6" stroke="currentColor" stroke-width="1.25"/><path d="M8 5.1V8l2.1 1.5" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg>',
+    alert: '<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 2.6 14.2 13H1.8L8 2.6Z" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/><path d="M8 6.6v3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M8 11.4h.01" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>'
+  };
+
+  var KIND_LABELS = {
+    daily: "每日", weekly: "每周", monthly: "每月",
+    once: "一次性", limited: "限时", free: "长期免费"
+  };
+
+  // 四座道馆：对应宠物小精灵第一版四只基础宠，各系一个馆。
+  // 徽章档位随馆内点亮额度升级，全馆点亮即获钻石道馆徽章并解锁对应宠物。
+  var GYMS = [
+    { id: "leaf", name: "叶之道馆", pet: "bulbasaur", petName: "妙蛙花", accent: "#63b978", sym: "❀", desc: "国产 AI 助手与模型平台" },
+    { id: "flame", name: "焰之道馆", pet: "charmander", petName: "喷火龙", accent: "#ef8e43", sym: "✦", desc: "账号注册与新人礼包" },
+    { id: "tide", name: "潮之道馆", pet: "squirtle", petName: "水箭龟", accent: "#4ea9d7", sym: "◈", desc: "云服务与海外平台" },
+    { id: "spark", name: "雷之道馆", pet: "pikachu", petName: "雷丘", accent: "#e4b51e", sym: "⚡", desc: "长周期与产品内额度" }
+  ];
+
+  // 宠物目录：4 只基础宠（道馆钻石解锁）+ 2 只彩蛋（隐藏条件解锁）。
+  var PETS = [
+    { id: "bulbasaur", name: "妙蛙种子", gym: "leaf", accent: "#63b978", emoji: "🌿", stages: ["妙蛙种子", "妙蛙草", "妙蛙花"], unlock: "gym" },
+    { id: "charmander", name: "小火龙", gym: "flame", accent: "#ef8e43", emoji: "🔥", stages: ["小火龙", "火恐龙", "喷火龙"], unlock: "gym" },
+    { id: "squirtle", name: "杰尼龟", gym: "tide", accent: "#4ea9d7", emoji: "💧", stages: ["杰尼龟", "卡咪龟", "水箭龟"], unlock: "gym" },
+    { id: "pikachu", name: "皮卡丘", gym: "spark", accent: "#e4b51e", emoji: "⚡", stages: ["皮卡丘", "雷丘", "皮卡丘·巅峰"], unlock: "gym" },
+    { id: "mukawa", name: "武藏", gym: null, accent: "#b04060", emoji: "🛸", stages: ["武藏", "武藏·认真", "武藏·王者"], unlock: "all-gym", egg: true, note: "火箭队首领" },
+    { id: "meowth", name: "喵喵", gym: null, accent: "#d0a040", emoji: "🐱", stages: ["喵喵", "猫老大", "幕僚喵喵"], unlock: "all-badges", egg: true, note: "火箭队的猫" }
+  ];
+
+  // 单条额度徽章的五档（炉石体系），按折算金额换算；无金额的按门槛给基础档。
+  var BADGE_TIERS = [
+    { id: "plain", name: "普通", color: "#9aa0a8", sym: "·" },
+    { id: "rare", name: "稀有", color: "#3a7ce0", sym: "●" },
+    { id: "epic", name: "史诗", color: "#8a55d6", sym: "◆" },
+    { id: "legendary", name: "传说", color: "#f0a92e", sym: "★" },
+    { id: "diamond", name: "钻石", color: "#6f9fd6", sym: "✦" }
+  ];
+
+  // 每条额度归属的道馆。
+  var GYM_OF = {
+    "doubao-work": "leaf", "minimax-code": "leaf", "codearts": "leaf", "zcode": "leaf",
+    "inkstone": "leaf", "zhipu-qingyan": "leaf", "opencode-zen-free": "leaf",
+    "trae": "flame", "workbuddy": "flame", "autoclaw": "flame", "sensenova": "flame",
+    "hanzo": "flame", "monkeycode": "flame",
+    "cloudflare-workers-ai": "tide", "aliyun-bailian": "tide", "tencent-cloudbase": "tide",
+    "volcengine-ark": "tide", "zed": "tide",
+    "qoder": "spark", "ctc-stellar-maas": "spark", "siliconflow": "spark", "meoo": "spark",
+    "qwen-office": "spark", "tencent-tokenhub": "spark", "kimi": "spark", "baidu-qianfan": "spark"
+  };
+
+  var TIERS = [
+    { id: "all", label: "全部", hint: "所有额度" },
+    { id: "ready", label: "可直接使用", hint: "已启用且已登录，在 QKA 里点一下" },
+    { id: "setup", label: "待配置", hint: "插件已内置，去应用管理启用或登录" },
+    { id: "none", label: "仅展示", hint: "没有插件，跳到官网领取页" }
+  ];
+
+  var GROUPS = {
+    ready: { title: "可直接使用", hint: "应用管理里已启用且已登录，点按钮直接在 QKA 里签到" },
+    setup: { title: "待配置", hint: "插件已内置，去应用管理启用或登录后就能用" },
+    none: { title: "仅展示", hint: "QKA 还没有对应插件，点「去领取」跳到官网领取页" }
+  };
+
+  var SORTS = [
+    { id: "value", label: "按价值" },
+    { id: "ends", label: "按截止" },
+    { id: "name", label: "按厂商" }
+  ];
+
+  var state = {
+    data: { deals: FIXTURE.deals, server_now: FIXTURE.server_now, fetched_at: FIXTURE.fetched_at },
+    tier: "all",
+    query: "",
+    sort: "value",
+    mode: "ok",
+    expanded: {},
+    checkedIn: {},
+    loading: false,
+    view: "list",
+    badgeFilter: "all",
+    boardOn: false,
+    _sorts: [
+      { id: "value", label: "按价值" },
+      { id: "ends", label: "按截止" },
+      { id: "name", label: "按厂商" }
+    ],
+    _sortId: "value"
+  };
+
+  // 「空数据」演示态下暂存的原始快照，切回其它状态时还原。
+  var savedData = null;
+
+  var $ = function (sel, root) { return (root || document).querySelector(sel); };
+
+  function el(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined && text !== null) node.textContent = text;
+    return node;
+  }
+
+  function svg(markup, cls) {
+    var wrap = document.createElement("span");
+    if (cls) wrap.className = cls;
+    wrap.innerHTML = markup;
+    return wrap;
+  }
+
+  function formatYuan(value) {
+    var n = Number(value);
+    if (!isFinite(n) || n <= 0) return "—";
+    var rounded = Math.round(n * 10) / 10;
+    return "¥" + (Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1));
+  }
+
+  function formatEndsAt(iso) {
+    if (!iso) return "";
+    var date = new Date(iso);
+    if (isNaN(date.getTime())) return "";
+    try {
+      return new Intl.DateTimeFormat("zh-CN", {
+        timeZone: "Asia/Shanghai", month: "numeric", day: "numeric"
+      }).format(date);
+    } catch (err) {
+      return "";
+    }
+  }
+
+  function daysLeft(iso) {
+    if (!iso) return null;
+    var date = new Date(iso);
+    if (isNaN(date.getTime())) return null;
+    return Math.ceil((date.getTime() - Date.now()) / 86400000);
+  }
+
+  function kindLabel(kind) {
+    return KIND_LABELS[String(kind || "").toLowerCase()] || String(kind || "");
+  }
+
+  // 按钮语义全部由 DealView 现有字段派生，后端不需要改协议。
+  function actionOf(deal) {
+    if (deal.tier === "none") return { key: "claim", label: "去领取", kind: "external" };
+    if (deal.action === "checkin") return { key: "checkin", label: "去签到", kind: "primary" };
+    if (deal.action === "login") return { key: "login", label: "去登录", kind: "default" };
+    if (!deal.qka_provider_id) return { key: "open-apps", label: "去应用管理", kind: "default" };
+    if (!deal.enabled) return { key: "enable", label: "去启用", kind: "default" };
+    return { key: "open-apps", label: "去应用管理", kind: "default" };
+  }
+
+  function summaryOf(deals) {
+    var out = { ready: 0, setup: 0, none: 0, counted: 0, todayYuan: 0 };
+    deals.forEach(function (deal) {
+      if (out[deal.tier] !== undefined) out[deal.tier] += 1;
+      if (deal.counted) {
+        out.counted += 1;
+        if (deal.yuan !== null && deal.yuan !== undefined) out.todayYuan += deal.yuan;
+      }
+    });
+    out.todayYuan = Math.round(out.todayYuan * 10) / 10;
+    return out;
+  }
+
+  // 单条额度徽章的档位：一次性看累计折算金额，每日看连续签到天数，
+  // 每月看累计次数，长期免费给普通档。档位越高，徽章越亮。
+  function badgeTierOf(deal, rec) {
+    rec = rec || {};
+    var yuan = deal.yuan;
+    if (deal.kind === "daily") {
+      var d = rec.streak || 0;
+      if (d >= 30) return "diamond";
+      if (d >= 15) return "legendary";
+      if (d >= 7) return "epic";
+      if (d >= 2) return "rare";
+      return "plain";
+    }
+    if (deal.kind === "monthly") {
+      var m = rec.streak || 0;
+      if (m >= 3) return "diamond";
+      if (m >= 2) return "legendary";
+      return m >= 1 ? "rare" : "plain";
+    }
+    if (typeof yuan === "number" && yuan > 0) {
+      if (yuan >= 100) return "diamond";
+      if (yuan >= 30) return "legendary";
+      if (yuan >= 15) return "epic";
+      if (yuan >= 10) return "rare";
+    }
+    return "plain";
+  }
+
+  function tierIndex(id) {
+    for (var i = 0; i < BADGE_TIERS.length; i += 1) {
+      if (BADGE_TIERS[i].id === id) return i;
+    }
+    return 0;
+  }
+
+  function tierById(id) {
+    for (var i = 0; i < BADGE_TIERS.length; i += 1) {
+      if (BADGE_TIERS[i].id === id) return BADGE_TIERS[i];
+    }
+    return BADGE_TIERS[0];
+  }
+
+  // 道馆徽章等级 = 馆内已点亮徽章的最高档位。全馆点亮即钻石道馆。
+  function gymBadge(gymId, deals, cards) {
+    var dealsOfGym = deals.filter(function (d) { return GYM_OF[d.id] === gymId; });
+    var total = dealsOfGym.length;
+    var lit = 0;
+    var best = -1;
+    dealsOfGym.forEach(function (deal) {
+      var rec = cards[deal.id] || {};
+      if (rec.obtained) {
+        lit += 1;
+        best = Math.max(best, tierIndex(badgeTierOf(deal, rec)));
+      }
+    });
+    var tierId = best < 0 ? "plain" : BADGE_TIERS[best].id;
+    return {
+      id: gymId,
+      name: gymName(gymId),
+      total: total,
+      lit: lit,
+      full: total > 0 && lit === total,
+      tierId: tierId,
+      tier: tierById(tierId)
+    };
+  }
+
+  function gymName(gymId) {
+    for (var i = 0; i < GYMS.length; i += 1) {
+      if (GYMS[i].id === gymId) return GYMS[i].name;
+    }
+    return "";
+  }
+
+  // 宠物解锁状态：道馆宠在对应馆点亮后解锁，彩蛋按隐藏条件解锁。
+  function petStates(gyms) {
+    var map = {};
+    var allGymDiamond = gyms.every(function (g) { return g.full; });
+    PETS.forEach(function (pet) {
+      var unlocked = false;
+      var how = "";
+      if (pet.unlock === "gym") {
+        var g = gyms.filter(function (x) { return x.id === pet.gym; })[0];
+        unlocked = g ? g.full : false;
+        how = unlocked ? "「" + g.name + "」徽章已点亮" : "点亮「" + (g ? g.name : "") + "」全部额度";
+      } else if (pet.unlock === "all-gym") {
+        unlocked = allGymDiamond;
+        how = unlocked ? "四座道馆徽章全部集齐" : "集齐四座道馆的钻石徽章";
+      } else if (pet.unlock === "all-badges") {
+        unlocked = allGymDiamond;
+        how = unlocked ? "额度已全部点亮" : "点亮全部额度徽章";
+      }
+      map[pet.id] = { pet: pet, unlocked: unlocked, how: how, egg: !!pet.egg };
+    });
+    return map;
+  }
+
+  function haystack(deal) {
+    return [deal.provider, deal.title, deal.qka_provider, deal.detail]
+      .concat(Array.isArray(deal.tags) ? deal.tags : [])
+      .filter(Boolean).join(" ").toLowerCase();
+  }
+
+  function visibleDeals() {
+    var deals = state.data.deals.slice();
+    if (state.tier !== "all") {
+      deals = deals.filter(function (deal) { return deal.tier === state.tier; });
+    }
+    var query = state.query.trim().toLowerCase();
+    if (query) {
+      deals = deals.filter(function (deal) { return haystack(deal).indexOf(query) >= 0; });
+    }
+    deals.sort(function (a, b) {
+      if (state.sort === "name") {
+        return String(a.provider).localeCompare(String(b.provider), "zh");
+      }
+      if (state.sort === "ends") {
+        var ea = a.endsAt ? new Date(a.endsAt).getTime() : Infinity;
+        var eb = b.endsAt ? new Date(b.endsAt).getTime() : Infinity;
+        if (ea !== eb) return ea - eb;
+      }
+      var va = a.yuan === null || a.yuan === undefined ? -1 : a.yuan;
+      var vb = b.yuan === null || b.yuan === undefined ? -1 : b.yuan;
+      if (va !== vb) return vb - va;
+      return String(a.provider).localeCompare(String(b.provider), "zh");
+    });
+    return deals;
+  }
+
+  function renderStats() {
+    var box = $("#stats");
+    var summary = summaryOf(state.data.deals);
+    box.replaceChildren();
+    TIERS.forEach(function (tier) {
+      var count = tier.id === "all" ? state.data.deals.length : summary[tier.id];
+      var button = el("button", "stat");
+      button.type = "button";
+      button.dataset.tier = tier.id;
+      button.setAttribute("aria-pressed", state.tier === tier.id ? "true" : "false");
+      var top = el("div", "stat-top");
+      top.appendChild(el("span", "stat-num", String(count)));
+      top.appendChild(svg(ICONS.check, "stat-check"));
+      button.appendChild(top);
+      button.appendChild(el("span", "stat-label", tier.label));
+      button.appendChild(el("span", "stat-hint", tier.hint));
+      button.addEventListener("click", function () {
+        state.tier = tier.id;
+        render();
+        var next = null;
+        var statButtons = $("#stats").querySelectorAll(".stat");
+        for (var i = 0; i < statButtons.length; i += 1) {
+          if (statButtons[i].dataset.tier === tier.id) { next = statButtons[i]; break; }
+        }
+        if (next) next.focus();
+      });
+      box.appendChild(button);
+    });
+
+    $("#today-yuan").textContent = formatYuan(summary.todayYuan);
+    $("#today-note").textContent = "AIHOT 折算，" + summary.counted + " 条额度可计入";
+  }
+
+  function renderBanner() {
+    var banner = $("#banner");
+    banner.replaceChildren();
+    if (state.mode !== "stale") {
+      banner.hidden = true;
+      return;
+    }
+    banner.hidden = false;
+    banner.appendChild(svg(ICONS.alert));
+    banner.appendChild(el("span", "banner-text",
+      "刷新失败，正在显示 " + (state.data.fetched_at || "上一次") + " 的数据：AIHOT 503 Service Unavailable"));
+    var retry = el("button", "btn", "重试");
+    retry.type = "button";
+    retry.addEventListener("click", refresh);
+    banner.appendChild(retry);
+  }
+
+  function buildRow(deal) {
+    var row = el("article", "row");
+    row.dataset.tier = deal.tier;
+    var titleId = "ft-title-" + deal.id;
+    row.setAttribute("aria-labelledby", titleId);
+
+    row.appendChild(el("div", "avatar", String(deal.provider || "?").slice(0, 1)));
+
+    var main = el("div", "row-main");
+    var line1 = el("div", "row-line1");
+    var kind = el("span", "kind", kindLabel(deal.kind));
+    if (deal.kind === "limited") kind.classList.add("warn");
+    line1.appendChild(kind);
+
+    var link = el("a", "title-link");
+    link.id = titleId;
+    link.href = deal.url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.appendChild(el("span", "title-text", deal.title || deal.provider));
+    link.appendChild(svg(ICONS.external, "ext"));
+    link.appendChild(el("span", "sr-only", "（在浏览器新标签打开 AIHOT 原文）"));
+    link.addEventListener("click", function () {
+      toast("已在浏览器打开：" + deal.url);
+    });
+    line1.appendChild(link);
+
+    if (state.checkedIn[deal.id]) {
+      var done = el("span", "done-chip");
+      done.appendChild(svg(ICONS.check));
+      done.appendChild(el("span", null, "今日已签到"));
+      line1.appendChild(done);
+    }
+
+    // 徽章标记：已点亮的显示档位小徽章，未点亮但接近下一档的给出「可点亮」提示。
+    // 让用户在列表里就知道这条额度的收集状态，不必切到徽章册才看得到。
+    var rec = FIXTURE.cards[deal.id];
+    if (rec && rec.obtained) {
+      var tierId = badgeTierOf(deal, rec);
+      var tier = tierById(tierId);
+      var chip = el("span", "badge-chip");
+      var dot = el("span", "dot");
+      dot.style.background = tier.color;
+      chip.appendChild(dot);
+      chip.appendChild(el("span", null, tier.name));
+      chip.title = "已点亮「" + tier.name + "徽章」";
+      line1.appendChild(chip);
+    } else if (state.view === "list" && progressPct(deal, rec) >= 100) {
+      var ready = el("span", "badge-chip badge-chip-ready");
+      ready.appendChild(svg(ICONS.check));
+      ready.appendChild(el("span", null, "可点亮"));
+      ready.title = "已满足下一档条件，点右侧按钮即可点亮徽章";
+      line1.appendChild(ready);
+    }
+    main.appendChild(line1);
+
+    if (deal.detail) main.appendChild(el("p", "row-detail", deal.detail));
+
+    var tags = (deal.tags || []).filter(Boolean);
+    if (tags.length) {
+      var tagRow = el("div", "row-tags");
+      var expanded = !!state.expanded[deal.id];
+      var shown = expanded ? tags : tags.slice(0, 4);
+      shown.forEach(function (text) { tagRow.appendChild(el("span", "tag", text)); });
+      if (tags.length > 4) {
+        var more = el("button", "tag-more", expanded ? "收起" : "还有 " + (tags.length - 4) + " 项");
+        more.type = "button";
+        more.addEventListener("click", function () {
+          state.expanded[deal.id] = !expanded;
+          renderList();
+        });
+        tagRow.appendChild(more);
+      }
+      main.appendChild(tagRow);
+    }
+    row.appendChild(main);
+
+    var value = el("div", "row-value");
+    if (deal.label) value.appendChild(el("span", "value", deal.label));
+    var ends = formatEndsAt(deal.endsAt);
+    var sub = ends ? "截止 " + ends : (deal.validity || "");
+    if (sub) {
+      var subNode = el("span", "value-sub");
+      subNode.appendChild(svg(ICONS.clock));
+      subNode.appendChild(el("span", null, sub));
+      var left = daysLeft(deal.endsAt);
+      if (left !== null && left >= 0 && left <= 7) {
+        subNode.classList.add("urgent");
+        subNode.appendChild(el("span", "urgent-tag", "临期"));
+      }
+      value.appendChild(subNode);
+    }
+    row.appendChild(value);
+
+    var action = el("div", "row-action");
+    var info = actionOf(deal);
+    var done = !!state.checkedIn[deal.id];
+    var button = el("button", "btn" + (info.kind === "primary" && !done ? " primary" : ""),
+      done ? "已签到" : info.label);
+    button.type = "button";
+    if (done) {
+      button.disabled = true;
+      button.title = "今天已经签到过了";
+    } else {
+      if (info.kind === "external") button.appendChild(svg(ICONS.external, "btn-ext"));
+      button.addEventListener("click", function () { openDrawer(deal); });
+    }
+    action.appendChild(button);
+    row.appendChild(action);
+
+    return row;
+  }
+
+  function buildGroup(tier, deals) {
+    var group = el("section", "group");
+    var head = el("header", "group-head");
+    head.appendChild(el("span", "group-title", GROUPS[tier].title));
+    head.appendChild(el("span", "group-count", String(deals.length)));
+    head.appendChild(el("span", "group-hint", GROUPS[tier].hint));
+    group.appendChild(head);
+    deals.forEach(function (deal) { group.appendChild(buildRow(deal)); });
+    return group;
+  }
+
+  function buildSkeleton() {
+    var group = el("section", "group");
+    for (var i = 0; i < 5; i += 1) {
+      var row = el("div", "skeleton");
+      row.appendChild(el("div", "sk sk-circle"));
+      var lines = el("div", "sk-lines");
+      lines.appendChild(el("div", "sk"));
+      lines.appendChild(el("div", "sk"));
+      row.appendChild(lines);
+      row.appendChild(el("div", "sk"));
+      row.appendChild(el("div", "sk"));
+      group.appendChild(row);
+    }
+    return group;
+  }
+
+  function buildState(title, desc, actions, variant) {
+    var box = el("div", "state" + (variant ? " " + variant : ""));
+    box.appendChild(el("div", "state-title", title));
+    box.appendChild(el("p", "state-desc", desc));
+    if (actions && actions.length) {
+      var row = el("div", "state-actions");
+      actions.forEach(function (item) {
+        var button = el("button", "btn" + (item.primary ? " primary" : ""), item.label);
+        button.type = "button";
+        button.addEventListener("click", item.onClick);
+        row.appendChild(button);
+      });
+      box.appendChild(row);
+    }
+    return box;
+  }
+
+  function renderList() {
+    var list = $("#list");
+    list.replaceChildren();
+
+    if (state.mode === "loading" || state.loading) {
+      list.appendChild(buildSkeleton());
+      $("#count").textContent = "正在读取…";
+      return;
+    }
+
+    if (state.mode === "error") {
+      list.appendChild(buildState(
+        "暂时读不到 AIHOT 的额度数据",
+        "拉取失败：AIHOT 503 Service Unavailable。这是网络或上游问题，重试一次通常就能恢复。",
+        [{ label: "重试", primary: true, onClick: refresh }],
+        "error"
+      ));
+      $("#count").textContent = "无数据";
+      return;
+    }
+
+    if (!state.data.deals.length) {
+      list.appendChild(buildState(
+        "AIHOT 暂时没有可展示的额度",
+        "上游返回了空列表。等上游补充新额度后再来刷新。",
+        [{ label: "刷新", primary: true, onClick: refresh }]
+      ));
+      $("#count").textContent = "0 条";
+      return;
+    }
+
+    var visible = visibleDeals();
+    $("#count").textContent = state.query
+      ? "命中 " + visible.length + " / " + state.data.deals.length + " 条"
+      : "共 " + visible.length + " 条";
+
+    if (!visible.length) {
+      list.appendChild(buildState(
+        state.query ? "没有匹配「" + state.query + "」的额度" : "这一档暂时没有额度",
+        state.query
+          ? "换个厂商名或门槛词试试，比如「实名」「阿里」。"
+          : "换一档看看，或等上游补充新额度。",
+        state.query
+          ? [{ label: "清空搜索", primary: true, onClick: function () {
+              state.query = "";
+              $("#search").value = "";
+              render();
+            } }]
+          : [{ label: "看全部 " + state.data.deals.length + " 条", onClick: function () {
+              state.tier = "all";
+              render();
+            } }]
+      ));
+      return;
+    }
+
+    if (state.tier === "all") {
+      ["ready", "setup", "none"].forEach(function (tier) {
+        var bucket = visible.filter(function (deal) { return deal.tier === tier; });
+        if (bucket.length) list.appendChild(buildGroup(tier, bucket));
+      });
+    } else {
+      list.appendChild(buildGroup(state.tier, visible));
+    }
+  }
+
+  function render() {
+    renderStats();
+    renderBanner();
+    renderList();
+    renderDeck();
+    renderPetPanel();
+    renderBoard();
+    syncViewSwitch();
+    $("#updated").textContent = state.data.server_now
+      ? "AIHOT " + String(state.data.server_now).slice(5, 10).replace("-", "/") + " 更新"
+      : "尚未加载";
+  }
+
+  // 构造一枚奖牌 DOM（纯几何 + 文字，档位决定造型与配色）。
+  function buildMedal(tierId, size) {
+    var tier = tierById(tierId);
+    var medal = el("div", "medal " + tier.id + (size === "mini" ? " mini" : ""));
+    if (size !== "mini") {
+      medal.appendChild(el("span", "medal-tier", tier.name));
+    }
+    medal.appendChild(el("span", "medal-sym", tier.sym));
+    medal.setAttribute("title", tier.name + "徽章");
+    return medal;
+  }
+
+  function syncViewSwitch() {
+    // 用 dataset 遍历而非属性选择器：测试桩的属性选择器支持不完整。
+    var switcher = $("#viewswitch");
+    var buttons = switcher ? switcher.querySelectorAll(".vs-btn") : [];
+    for (var i = 0; i < buttons.length; i += 1) {
+      var view = buttons[i].dataset.view;
+      buttons[i].setAttribute("aria-pressed", state.view === view ? "true" : "false");
+    }
+    $("#vs-count-list").textContent = state.data.deals.length;
+    $("#vs-count-deck").textContent = countObtained();
+    $("#list").hidden = state.view !== "list";
+    $("#deck-view").hidden = state.view !== "deck";
+    $("#search").hidden = state.view !== "list";
+    $("#count").hidden = state.view !== "list";
+  }
+
+  function countObtained() {
+    var cards = FIXTURE.cards;
+    return Object.keys(cards).filter(function (id) { return cards[id].obtained; }).length;
+  }
+
+  function medalMiniDot(tierId) {
+    var tier = tierById(tierId);
+    var span = el("span", "mini");
+    span.style.background = tier.color;
+    span.title = tier.name;
+    return span;
+  }
+
+  // 集章册：按道馆分区，每馆展示馆徽 + 该馆额度的徽章网格。
+  function renderDeck() {
+    var deck = $("#deck");
+    deck.replaceChildren();
+    if (state.mode === "loading" || state.loading) {
+      deck.appendChild(el("div", "state", "正在读取徽章…"));
+      return;
+    }
+    var deals = state.data.deals;
+    var cards = FIXTURE.cards;
+    var gyms = GYMS.map(function (gym) { return gymBadge(gym.id, deals, cards); });
+
+    var head = el("header", "deck-head");
+    head.appendChild(el("span", "deck-title", "我的徽章集章册"));
+    head.appendChild(el("span", "deck-sub",
+      "点亮额度即可点亮对应徽章，集齐一道馆全部额度获得钻石道馆徽章。"));
+    deck.appendChild(head);
+
+    GYMS.forEach(function (gym, gi) {
+      var info = gyms[gi];
+      var sec = el("section", "gym-sec");
+
+      // 馆头：馆徽 + 名称 + 进度
+      var ghead = el("header", "gym-head");
+      var gmedal = buildMedal(info.tierId);
+      gmedal.classList.add("gym-medal");
+      gmedal.setAttribute("title", "道馆徽章 · " + info.tier.name + (info.full ? " · 已集齐" : ""));
+      ghead.appendChild(gmedal);
+      var gtitle = el("div", "gym-title-wrap");
+      gtitle.appendChild(el("div", "gym-name", gym.name));
+      var prog = el("div", "gym-prog");
+      var bar = el("span", "gym-bar");
+      var barFill = el("i");
+      barFill.style.width = (info.total ? Math.round((info.lit / info.total) * 100) : 0) + "%";
+      if (info.full) barFill.style.background = gym.accent;
+      bar.appendChild(barFill);
+      prog.appendChild(bar);
+      prog.appendChild(el("span", "gym-prog-text", info.lit + " / " + info.total + " · " + info.tier.name + (info.full ? " · 已集齐" : "")));
+      gtitle.appendChild(prog);
+      ghead.appendChild(gtitle);
+      sec.appendChild(ghead);
+
+      // 徽章网格
+      var grid = el("div", "deck-grid");
+      sortBadgeDeals(deals.filter(function (d) { return GYM_OF[d.id] === gym.id; }), cards).forEach(function (deal) {
+        grid.appendChild(buildBadgeSlot(deal, cards[deal.id]));
+      });
+      sec.appendChild(grid);
+      deck.appendChild(sec);
+    });
+  }
+
+  // 卡册排序：按稀有度（未点亮的按进度排后）、按额度、按厂商。
+  function sortBadgeDeals(deals, cards) {
+    var out = deals.slice();
+    var sortId = state._sortId || "rarity";
+    out.sort(function (a, b) {
+      if (sortId === "name") {
+        return String(a.provider).localeCompare(String(b.provider), "zh");
+      }
+      if (sortId === "rarity") {
+        var ra = tierIndex(badgeTierOf(a, cards[a.id]));
+        var rb = tierIndex(badgeTierOf(b, cards[b.id]));
+        if (ra !== rb) return rb - ra;
+        var oa = cards[a.id] && cards[a.id].obtained ? 1 : 0;
+        var ob = cards[b.id] && cards[b.id].obtained ? 1 : 0;
+        if (oa !== ob) return ob - oa;
+        var pa = progressPct(a, cards[a.id]);
+        var pb = progressPct(b, cards[b.id]);
+        if (pa !== pb) return pb - pa;
+      }
+      var va = a.yuan === null || a.yuan === undefined ? -1 : a.yuan;
+      var vb = b.yuan === null || b.yuan === undefined ? -1 : b.yuan;
+      if (va !== vb) return vb - va;
+      return String(a.provider).localeCompare(String(b.provider), "zh");
+    });
+    return out;
+  }
+
+  function buildBadgeSlot(deal, rec) {
+    var obtained = rec && rec.obtained;
+    var tierId = badgeTierOf(deal, rec);
+    var tier = tierById(tierId);
+    var slot = el("button", "badge-slot" + (obtained ? " is-obtained" : " is-ghost"));
+    slot.type = "button";
+    slot.dataset.deal = deal.id;
+    slot.setAttribute("aria-label", deal.provider + " " + tier.name + "徽章" + (obtained ? "，已点亮" : "，未点亮"));
+
+    slot.appendChild(buildMedal(tierId));
+
+    var name = el("div", "badge-name", deal.provider);
+    slot.appendChild(name);
+
+    var meta = el("div", "badge-meta", obtained ? tier.name : deal.label || tier.name);
+    slot.appendChild(meta);
+
+    if (!obtained) {
+      // 未点亮：显示解锁进度条（借鉴 TokenTracker「解锁前可见进度」）
+      var prog = el("div", "badge-progress");
+      var fill = el("i");
+      var pct = progressPct(deal, rec);
+      fill.style.width = pct + "%";
+      prog.appendChild(fill);
+      prog.classList.toggle("is-full", pct >= 100);
+      slot.appendChild(prog);
+      slot.appendChild(el("div", "badge-hint", progressHint(deal, rec)));
+    } else {
+      var chip = el("span", "badge-tier-chip");
+      var dot = el("span", "dot");
+      dot.style.background = tier.color;
+      chip.appendChild(dot);
+      chip.appendChild(el("span", null, tier.name + " · 已点亮"));
+      slot.appendChild(chip);
+    }
+
+    slot.addEventListener("click", function () { openBadgeDrawer(deal); });
+    return slot;
+  }
+
+  // 未点亮徽章的解锁进度（按档位需要量化，让用户看到「还差多少」）。
+  function progressPct(deal, rec) {
+    rec = rec || {};
+    if (deal.kind === "daily") {
+      return streakProgress(rec.streak || 0, [2, 7, 15, 30]);
+    }
+    if (deal.kind === "monthly") {
+      return streakProgress(rec.streak || 0, [1, 2, 3]);
+    }
+    if (typeof deal.yuan === "number" && deal.yuan > 0) {
+      return yuanProgress(deal.yuan);
+    }
+    return 0;
+  }
+
+  // 连续次数进度：在「当前档位 → 下一档位」之间插值，满格即达到下一档。
+  function streakProgress(n, steps) {
+    if (n >= steps[steps.length - 1]) return 100;
+    for (var i = 0; i < steps.length; i += 1) {
+      if (n < steps[i]) {
+        var base = i === 0 ? 0 : steps[i - 1];
+        return Math.round(((n - base) / (steps[i] - base)) * 100);
+      }
+    }
+    return 100;
+  }
+
+  // 金额进度：同样在当前档位与下一档位之间插值。
+  function yuanProgress(yuan) {
+    var steps = [10, 15, 30, 100];
+    if (yuan >= steps[steps.length - 1]) return 100;
+    for (var i = 0; i < steps.length; i += 1) {
+      if (yuan < steps[i]) {
+        var base = i === 0 ? 0 : steps[i - 1];
+        return Math.round(((yuan - base) / (steps[i] - base)) * 100);
+      }
+    }
+    return 100;
+  }
+
+  // 进度对应的「还差什么」文案：告诉用户下一次领取能推进到哪一档。
+  function progressHint(deal, rec) {
+    var next = nextTierTarget(deal);
+    if (!next) return "已达成最高档";
+    if (deal.kind === "daily") return "再签到 " + next.need + " 天升到「" + next.name + "」";
+    if (deal.kind === "monthly") return "再领 " + next.need + " 次升到「" + next.name + "」";
+    if (typeof deal.yuan === "number" && deal.yuan > 0) {
+      return "再领 " + formatYuan(next.need) + " 升到「" + next.name + "」";
+    }
+    return "领取后即可点亮";
+  }
+
+  function nextTierTarget(deal) {
+    var rec = FIXTURE.cards[deal.id] || {};
+    var cur = tierIndex(badgeTierOf(deal, rec));
+    var nextId = BADGE_TIERS[cur + 1];
+    if (!nextId) return null;
+    if (deal.kind === "daily") {
+      var steps = [2, 7, 15, 30];
+      return { name: nextId.name, need: steps[cur] - (rec.streak || 0) };
+    }
+    if (deal.kind === "monthly") {
+      var mSteps = [1, 2, 3];
+      return { name: nextId.name, need: mSteps[cur] - (rec.streak || 0) };
+    }
+    if (typeof deal.yuan === "number" && deal.yuan > 0) {
+      var ySteps = [10, 15, 30, 100];
+      return { name: nextId.name, need: Math.max(0, ySteps[cur] - deal.yuan) };
+    }
+    return null;
+  }
+
+  // 宠物面板：与道馆徽章联动。已解锁的宠物亮起，未解锁的显示隐藏条件。
+  function renderPetPanel() {
+    var panel = $("#pet-panel");
+    panel.replaceChildren();
+    if (state.mode === "loading" || state.loading) {
+      panel.appendChild(el("div", "state", "正在读取伙伴…"));
+      return;
+    }
+    var deals = state.data.deals;
+    var cards = FIXTURE.cards;
+    var gyms = GYMS.map(function (gym) { return gymBadge(gym.id, deals, cards); });
+    var ps = petStates(gyms);
+    var unlocked = PETS.filter(function (p) { return ps[p.id].unlocked; });
+    var locked = PETS.filter(function (p) { return !ps[p.id].unlocked; });
+
+    var head = el("div", "pet-panel-head");
+    head.appendChild(el("span", "pet-name", "伙伴"));
+    head.appendChild(el("span", "pet-stage",
+      "已解锁 " + unlocked.length + " / " + PETS.length + " · 集齐道馆徽章解锁新伙伴"));
+    panel.appendChild(head);
+
+    if (unlocked.length) {
+      var wrap = el("div", "pet-list");
+      unlocked.forEach(function (pet) {
+        var card = el("div", "pet-card");
+        card.appendChild(el("div", "pet-avatar", pet.emoji));
+        var info = el("div", "pet-card-info");
+        info.appendChild(el("div", "pet-card-name", pet.name));
+        if (pet.note) info.appendChild(el("div", "pet-card-note", pet.note));
+        var stages = el("div", "pet-card-stages");
+        pet.stages.forEach(function (s, i) {
+          var seg = el("span", "pet-stage-pill" + (i === 0 ? " cur" : ""));
+          seg.appendChild(el("span", "psp-dot"));
+          seg.appendChild(el("span", null, s));
+          stages.appendChild(seg);
+        });
+        info.appendChild(stages);
+        card.appendChild(info);
+        var tag = el("span", "pet-card-tag" + (pet.egg ? " egg" : ""));
+        tag.appendChild(el("span", null, pet.egg ? "彩蛋" : "已获得"));
+        card.appendChild(tag);
+        wrap.appendChild(card);
+      });
+      panel.appendChild(wrap);
+    }
+
+    if (locked.length) {
+      var lk = el("div", "pet-locked");
+      lk.appendChild(el("div", "pet-locked-title", "尚未解锁的伙伴"));
+      var lg = el("div", "pet-locked-grid");
+      locked.forEach(function (pet) {
+        var item = el("div", "pet-lock");
+        var av = el("div", "pet-avatar pet-avatar-lock");
+        av.appendChild(el("span", null, "？"));
+        item.appendChild(av);
+        var it = el("div", "pet-lock-info");
+        it.appendChild(el("div", "pet-lock-name", pet.name));
+        if (pet.note) it.appendChild(el("div", "pet-lock-note", pet.note));
+        it.appendChild(el("div", "pet-lock-how", ps[pet.id].how));
+        item.appendChild(it);
+        if (pet.egg) item.appendChild(el("span", "pet-card-tag egg", "彩蛋"));
+        lg.appendChild(item);
+      });
+      lk.appendChild(lg);
+      panel.appendChild(lk);
+    }
+  }
+
+  // 榜单：opt-in 的世界排名（借鉴 TokenTracker）。
+  // 排名依据 = 已点亮徽章数（主）+ 徽章总价值（次）。本地选手为「我」，其余为对手。
+  function renderBoard() {
+    var box = $("#board");
+    box.replaceChildren();
+
+    var head = el("header", "board-head");
+    head.appendChild(el("span", "board-title", "徽章排行榜"));
+    head.appendChild(el("span", "board-sub", "按已点亮徽章与总价值排名"));
+
+    var opt = el("button", "btn board-opt", state.boardOn ? "已加入榜单" : "加入榜单");
+    opt.type = "button";
+    opt.addEventListener("click", function () {
+      state.boardOn = !state.boardOn;
+      renderBoard();
+      toast(state.boardOn ? "已加入榜单，正在为你排入名次" : "已退出榜单");
+    });
+    head.appendChild(opt);
+    box.appendChild(head);
+
+    if (!state.boardOn) {
+      var foot = el("div", "board-foot",
+        "榜单为可选功能：加入后，你的徽章成就会和全球开发者一起排名，可随时退出。未加入时榜单不收集任何数据。");
+      box.appendChild(foot);
+      return;
+    }
+
+    var deals = state.data.deals;
+    var cards = FIXTURE.cards;
+    var me = boardEntry(deals, cards, "我", true);
+
+    // 若干模拟对手，数值围绕「我」上下浮动：前一名略高、后面依次拉开，
+    // 让用户处在「差一名就能超过」的竞争位，而不是被远远甩开。
+    var myCount = me.obtained;
+    var myValue = me.value;
+    var foes = [
+      { name: "夜航星", base: myCount + 1, val: Math.round(myValue * 1.08) },
+      { name: "持续发光", base: Math.max(1, myCount - 1), val: Math.round(myValue * 0.82) },
+      { name: "羊毛猎人", base: Math.max(1, myCount - 3), val: Math.round(myValue * 0.66) },
+      { name: "夜行码农", base: Math.max(1, myCount - 5), val: Math.round(myValue * 0.5) },
+      { name: "白泽", base: Math.max(1, myCount - 7), val: Math.round(myValue * 0.36) }
+    ];
+    var entries = foes.map(function (f) {
+      return { name: f.name, obtained: f.base, value: f.val, mine: false };
+    });
+    entries.push(me);
+    entries.sort(function (a, b) {
+      if (a.obtained !== b.obtained) return b.obtained - a.obtained;
+      return b.value - a.value;
+    });
+
+    var list = el("div", "board-list");
+    entries.forEach(function (entry, i) {
+      var rankCls = i === 0 ? "r1" : i === 1 ? "r2" : i === 2 ? "r3" : "";
+      var row = el("div", "board-row");
+      row.appendChild(el("span", "rank " + rankCls, String(i + 1)));
+
+      var name = el("div", "board-name");
+      name.appendChild(el("span", null, entry.name));
+      if (entry.mine) name.appendChild(el("span", "you-tag", "我"));
+      row.appendChild(name);
+
+      // 该选手点亮徽章的档位小色块
+      var medals = el("div", "board-medals");
+      var tiers = entry.tiers || ["plain"];
+      tiers.slice(0, 6).forEach(function (t) { medals.appendChild(medalMiniDot(t)); });
+      row.appendChild(medals);
+
+      var val = el("div", "board-val");
+      val.appendChild(el("span", null, String(entry.obtained) + " 枚"));
+      val.appendChild(el("span", "board-val-sub", "价值 " + entry.value));
+      row.appendChild(val);
+      list.appendChild(row);
+    });
+    box.appendChild(list);
+
+    var f2 = el("div", "board-foot",
+      "排名实时更新。点亮更多额度、点亮更高阶徽章，名次就会上升；集齐钻石道馆徽章的伙伴权重更高。");
+    box.appendChild(f2);
+  }
+
+  function boardEntry(deals, cards, name, mine) {
+    var obtained = 0;
+    var value = 0;
+    var tiers = [];
+    deals.forEach(function (deal) {
+      var rec = cards[deal.id] || {};
+      if (rec.obtained) {
+        obtained += 1;
+        var t = badgeTierOf(deal, rec);
+        tiers.push(t);
+        if (typeof deal.yuan === "number" && deal.yuan > 0) value += deal.yuan;
+        else if (deal.kind === "daily") value += (rec.streak || 0) * 0.5;
+      }
+    });
+    return { name: name, obtained: obtained, value: Math.round(value * 10) / 10, tiers: tiers, mine: mine };
+  }
+
+  function toast(text) {
+    var node = $("#toast");
+    node.textContent = text;
+    node.hidden = false;
+    clearTimeout(node._timer);
+    node._timer = setTimeout(function () { node.hidden = true; }, 2600);
+  }
+
+  /* ---------- 抽屉：说明每个按钮真实会跳到哪里 ---------- */
+  var TARGETS = {
+    checkin: function (deal) {
+      return {
+        title: deal.qka_provider + " · 签到",
+        where: "QKA 内部",
+        desc: "真实应用里会打开「应用管理 → " + deal.qka_provider + "」的签到面板，签到成功后这一条会变成「今日已签到」。"
+      };
+    },
+    login: function (deal) {
+      return {
+        title: deal.qka_provider + " · 登录",
+        where: "QKA 内部",
+        desc: "真实应用里会打开「应用管理 → " + deal.qka_provider + "」的账号弹层，登录成功后这一条会自动升到「可直接使用」。"
+      };
+    },
+    enable: function (deal) {
+      return {
+        title: deal.qka_provider + " · 启用",
+        where: "QKA 内部",
+        desc: "真实应用里会跳到「应用管理」，并打开 " + deal.qka_provider + " 的详情，提示打开右上角的启用开关。"
+      };
+    },
+    "open-apps": function (deal) {
+      return {
+        title: deal.qka_provider + " · 应用管理",
+        where: "QKA 内部",
+        desc: deal.qka_provider_id
+          ? "真实应用里会跳到「应用管理」页并聚焦到 " + deal.qka_provider + "。"
+          : "该插件还没在运行时注册出来，真实应用里会跳到「应用管理」页，提示先确认插件版本。"
+      };
+    },
+    claim: function (deal) {
+      return {
+        title: deal.provider + " · 官网领取",
+        where: "系统浏览器",
+        desc: "真实应用里会用系统浏览器打开这条额度的领取页（" + deal.url + "），领取动作要在官网页面里完成，QKA 不代持账号。"
+      };
+    }
+  };
+
+  function openDrawer(deal) {
+    var info = actionOf(deal);
+    var target = TARGETS[info.key](deal);
+    $("#drawer-title").textContent = target.title;
+
+    var body = $("#drawer-body");
+    body.replaceChildren();
+
+    var chip = el("span", "target-chip");
+    chip.appendChild(svg(info.key === "claim" ? ICONS.external : ICONS.arrow));
+    chip.appendChild(el("span", null, "去向：" + target.where));
+    body.appendChild(chip);
+
+    var kv = el("dl", "kv");
+    var rows = [
+      ["额度", deal.title || deal.provider],
+      ["厂商", deal.provider + (deal.qka_provider ? "（QKA：" + deal.qka_provider + "）" : "")],
+      ["门槛", (deal.tags || []).join("、") || "无特别门槛"],
+      ["有效期", formatEndsAt(deal.endsAt) ? "截止 " + formatEndsAt(deal.endsAt) : (deal.validity || "长期有效")]
+    ];
+    if (deal.tier !== "none") {
+      rows.push(["当前状态", (deal.enabled ? "已启用" : "未启用") + " · " + (deal.signed_in ? "已登录" : "未登录")]);
+    }
+    rows.forEach(function (pair) {
+      kv.appendChild(el("dt", null, pair[0]));
+      kv.appendChild(el("dd", null, pair[1]));
+    });
+    body.appendChild(kv);
+
+    body.appendChild(el("p", "drawer-desc", target.desc));
+
+    if (info.key === "checkin") {
+      var doCheckin = el("button", "btn primary", "模拟签到");
+      doCheckin.type = "button";
+      doCheckin.addEventListener("click", function () {
+        state.checkedIn[deal.id] = true;
+        closeDrawer();
+        render();
+        toast("已签到 · " + (deal.qka_provider || deal.provider) + " 今日额度已到账（模拟）");
+      });
+      body.appendChild(doCheckin);
+    }
+
+    if (info.key === "claim") {
+      var open = el("button", "btn primary", "在浏览器打开领取页");
+      open.type = "button";
+      open.appendChild(svg(ICONS.external, "btn-ext"));
+      open.addEventListener("click", function () {
+        window.open(deal.url, "_blank", "noopener");
+        toast("已在浏览器打开：" + deal.url);
+      });
+      body.appendChild(open);
+    }
+
+    var foot = $("#drawer-foot");
+    foot.replaceChildren();
+    var goApps = el("button", "btn", "前往应用管理");
+    goApps.type = "button";
+    goApps.disabled = true;
+    goApps.title = "原型只包含免费额度页，未包含应用管理";
+    foot.appendChild(goApps);
+    var close = el("button", "btn primary", "知道了");
+    close.type = "button";
+    close.addEventListener("click", closeDrawer);
+    foot.appendChild(close);
+
+    $("#scrim").hidden = false;
+    $("#drawer").hidden = false;
+    document.addEventListener("keydown", onDrawerKey);
+    close.focus();
+  }
+
+  function closeDrawer() {
+    $("#drawer").hidden = true;
+    $("#scrim").hidden = true;
+    document.removeEventListener("keydown", onDrawerKey);
+  }
+
+  function onDrawerKey(event) {
+    if (event.key === "Escape") closeDrawer();
+  }
+
+  // 徽章详情抽屉：展示档位依据、领取记录，以及点亮操作。
+  function openBadgeDrawer(deal) {
+    var rec = FIXTURE.cards[deal.id] || {};
+    var obtained = !!rec.obtained;
+    var tierId = badgeTierOf(deal, rec);
+    var tier = tierById(tierId);
+    var gym = GYM_OF[deal.id] || "leaf";
+    var gymInfo = GYMS.filter(function (g) { return g.id === gym; })[0];
+    var gymStat = gymBadge(gym, state.data.deals, FIXTURE.cards);
+
+    $("#drawer-title").textContent = deal.provider + " · " + tier.name + "徽章";
+
+    var body = $("#drawer-body");
+    body.replaceChildren();
+
+    // 大奖牌 + 档位依据
+    var medalBox = el("div", "bd-medal-box");
+    medalBox.appendChild(buildMedal(tierId));
+    body.appendChild(medalBox);
+
+    var chip = el("span", "target-chip");
+    var dot = el("span", "dot");
+    dot.style.background = tier.color;
+    chip.appendChild(dot);
+    chip.appendChild(el("span", null, (gymInfo ? gymInfo.name : "") + " · " + tier.name + "徽章"));
+    body.appendChild(chip);
+
+    var kv = el("dl", "kv");
+    var rows = [
+      ["厂商", deal.provider],
+      ["额度", deal.title || deal.label || "—"],
+      ["档位依据", badgeBasis(deal, rec)],
+      ["归属道馆", (gymInfo ? gymInfo.name : "—") + "（" + gymStat.lit + "/" + gymStat.total + " 已点亮）"]
+    ];
+    if (obtained) {
+      rows.push(["领取记录", "累计 " + (rec.streak || 0) + " 次" + (rec.last ? " · 上次 " + rec.last : "")]);
+    } else {
+      rows.push(["当前档位", tier.name + " · " + badgeBasis(deal, rec)]);
+      rows.push(["解锁进度", progressPct(deal, rec) + "% · " + progressHint(deal, rec)]);
+    }
+    rows.forEach(function (pair) {
+      kv.appendChild(el("dt", null, pair[0]));
+      kv.appendChild(el("dd", null, pair[1]));
+    });
+    body.appendChild(kv);
+
+    // 动作区
+    if (obtained) {
+      body.appendChild(el("p", "drawer-desc",
+        "这枚「" + tier.name + "徽章」已点亮，归入「" + (gymInfo ? gymInfo.name : "") + "」道馆。继续点亮馆内剩余额度，可冲击更高阶的道馆徽章。"));
+    } else {
+      body.appendChild(el("p", "drawer-desc",
+        "点亮这枚额度即可获得「" + tier.name + "徽章」。QKA 里的签到会自动累计，去官网领取的可点下方手动点亮。"));
+    }
+
+    if (deal.action === "checkin" || deal.action === "login" || deal.action === "open-apps") {
+      var checkin = el("button", "btn primary", "模拟点亮");
+      checkin.type = "button";
+      checkin.addEventListener("click", function () {
+        if (!FIXTURE.cards[deal.id]) FIXTURE.cards[deal.id] = {};
+        FIXTURE.cards[deal.id].obtained = true;
+        if (!FIXTURE.cards[deal.id].streak) FIXTURE.cards[deal.id].streak = 1;
+        FIXTURE.cards[deal.id].last = FIXTURE.server_now ? String(FIXTURE.server_now).slice(0, 10) : "2026-12-03";
+        closeDrawer();
+        render();
+        toast("已点亮「" + deal.provider + "」" + tier.name + "徽章");
+      });
+      body.appendChild(checkin);
+    }
+
+    if (deal.tier === "none" || !deal.action) {
+      var open = el("button", "btn primary", "在浏览器打开领取页");
+      open.type = "button";
+      open.appendChild(svg(ICONS.external, "btn-ext"));
+      open.addEventListener("click", function () {
+        window.open(deal.url, "_blank", "noopener");
+        toast("已在浏览器打开：" + deal.url);
+      });
+      body.appendChild(open);
+      var confirm = el("button", "btn", "我领到了");
+      confirm.type = "button";
+      confirm.addEventListener("click", function () {
+        if (!FIXTURE.cards[deal.id]) FIXTURE.cards[deal.id] = {};
+        FIXTURE.cards[deal.id].obtained = true;
+        if (!FIXTURE.cards[deal.id].streak) FIXTURE.cards[deal.id].streak = 1;
+        FIXTURE.cards[deal.id].last = FIXTURE.server_now ? String(FIXTURE.server_now).slice(0, 10) : "2026-12-03";
+        closeDrawer();
+        render();
+        toast("已点亮「" + deal.provider + "」" + tier.name + "徽章");
+      });
+      body.appendChild(confirm);
+    }
+
+    var foot = $("#drawer-foot");
+    foot.replaceChildren();
+    var close = el("button", "btn primary", "知道了");
+    close.type = "button";
+    close.addEventListener("click", closeDrawer);
+    foot.appendChild(close);
+
+    $("#scrim").hidden = false;
+    $("#drawer").hidden = false;
+    document.addEventListener("keydown", onDrawerKey);
+    close.focus();
+  }
+
+  function badgeBasis(deal, rec) {
+    rec = rec || {};
+    if (deal.kind === "daily") return "连续签到 " + (rec.streak || 0) + " 天";
+    if (deal.kind === "monthly") return "累计领取 " + (rec.streak || 0) + " 次";
+    if (typeof deal.yuan === "number" && deal.yuan > 0) return "折算 " + formatYuan(deal.yuan);
+    return "完成领取";
+  }
+
+  /* ---------- 刷新 ---------- */
+  function refresh() {
+    if (state.loading) return;
+    var wasError = state.mode === "error";
+    var wasStale = state.mode === "stale";
+    state.loading = true;
+    state.mode = "loading";
+    render();
+    setTimeout(function () {
+      state.loading = false;
+      if (wasError) {
+        state.mode = "ok";
+        toast("已恢复 · 重新读到 " + state.data.deals.length + " 条额度");
+      } else if (wasStale) {
+        state.mode = "stale";
+        toast("刷新失败（原型演示）· 仍在显示上次数据");
+      } else {
+        state.mode = "ok";
+        toast("已刷新 · AIHOT 数据已更新");
+      }
+      render();
+    }, 900);
+  }
+
+  /* ---------- 排序菜单 ---------- */
+  function buildSortMenu() {
+    var menu = $("#sort-menu");
+    menu.replaceChildren();
+    var sorts = state._sorts || SORTS;
+    sorts.forEach(function (sort) {
+      var item = el("button", null, sort.label);
+      item.type = "button";
+      item.setAttribute("role", "option");
+      item.setAttribute("aria-selected", state._sortId === sort.id ? "true" : "false");
+      item.addEventListener("click", function () {
+        state._sortId = sort.id;
+        state.sort = sort.id;
+        $("#sort-btn").textContent = sort.label;
+        closeSort();
+        render();
+      });
+      menu.appendChild(item);
+    });
+  }
+
+  function openSort() {
+    buildSortMenu();
+    $("#sort-menu").hidden = false;
+    $("#sort-btn").setAttribute("aria-expanded", "true");
+    document.addEventListener("click", onDocClick, true);
+    document.addEventListener("keydown", onSortKey);
+  }
+
+  function closeSort() {
+    $("#sort-menu").hidden = true;
+    $("#sort-btn").setAttribute("aria-expanded", "false");
+    document.removeEventListener("click", onDocClick, true);
+    document.removeEventListener("keydown", onSortKey);
+  }
+
+  function onDocClick(event) {
+    if (!event.target.closest(".sort")) closeSort();
+  }
+
+  function onSortKey(event) {
+    if (event.key === "Escape") {
+      closeSort();
+      $("#sort-btn").focus();
+    }
+  }
+
+  /* ---------- 事件绑定 ---------- */
+  $("#search").addEventListener("input", function () {
+    state.query = this.value;
+    renderList();
+  });
+  // 视图切换：额度列表 / 我的徽章
+  $("#viewswitch").addEventListener("click", function (event) {
+    var btn = event.target.closest(".vs-btn");
+    if (!btn) return;
+    var view = btn.dataset.view;
+    if (view === state.view) return;
+    state.view = view;
+    syncSortForView();
+    render();
+    var buttons = $("#viewswitch").querySelectorAll(".vs-btn");
+    for (var i = 0; i < buttons.length; i += 1) {
+      if (buttons[i].dataset.view === view) { buttons[i].focus(); break; }
+    }
+  });
+  $("#sort-btn").addEventListener("click", function () {
+    if ($("#sort-menu").hidden) openSort(); else closeSort();
+  });
+  // 排序按钮随视图切换：列表按额度，卡册按稀有度
+  function syncSortForView() {
+    var listSorts = [
+      { id: "value", label: "按价值" },
+      { id: "ends", label: "按截止" },
+      { id: "name", label: "按厂商" }
+    ];
+    var deckSorts = [
+      { id: "rarity", label: "按稀有度" },
+      { id: "value", label: "按额度" },
+      { id: "name", label: "按厂商" }
+    ];
+    state._sorts = state.view === "list" ? listSorts : deckSorts;
+    state._sortId = state.sort;
+    $("#sort-btn").textContent = (state._sorts.filter(function (s) { return s.id === state._sortId; })[0] || state._sorts[0]).label;
+  }
+  $("#refresh").addEventListener("click", refresh);
+  $("#top-refresh").addEventListener("click", refresh);
+  $("#top-search").addEventListener("click", function () {
+    $("#search").focus();
+  });
+  $("#scrim").addEventListener("click", closeDrawer);
+  $("#drawer-close").addEventListener("click", closeDrawer);
+
+  Array.prototype.forEach.call(document.querySelectorAll("#nav button"), function (button) {
+    button.addEventListener("click", function () {
+      if (button.dataset.tab === "freetokens") return;
+      toast("原型只做了「免费额度」页，" + button.textContent.trim() + " 未包含");
+    });
+  });
+
+  $("#dev-toggle").addEventListener("click", function () {
+    var body = $("#dev-body");
+    var open = body.hidden;
+    body.hidden = !open;
+    this.setAttribute("aria-expanded", open ? "true" : "false");
+  });
+  $("#dev-modes").addEventListener("click", function (event) {
+    var button = event.target.closest(".dev-btn");
+    if (!button) return;
+    Array.prototype.forEach.call(this.children, function (item) {
+      item.classList.toggle("active", item === button);
+    });
+    state.mode = button.dataset.mode;
+    state.loading = false;
+    if (state.mode === "empty") {
+      if (!savedData) savedData = state.data;
+      state.data = {
+        deals: [],
+        server_now: savedData.server_now,
+        fetched_at: savedData.fetched_at
+      };
+    } else if (savedData) {
+      state.data = savedData;
+      savedData = null;
+    }
+    render();
+  });
+  $("#dev-themes").addEventListener("click", function (event) {
+    var button = event.target.closest(".dev-btn");
+    if (!button) return;
+    Array.prototype.forEach.call(this.children, function (item) {
+      item.classList.toggle("active", item === button);
+    });
+    document.documentElement.dataset.theme = button.dataset.theme;
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

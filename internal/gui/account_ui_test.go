@@ -284,6 +284,48 @@ func TestProviderLoginHasInteractivePikachu(t *testing.T) {
 	}
 }
 
+func TestAccountsExplainWorkBuddyDesktopSignInFailure(t *testing.T) {
+	page := accountPage(t)
+	for _, want := range []string{
+		`text.indexOf("keeps its sign-in encrypted") !== -1`,
+		`WorkBuddy 5.6 及以后把桌面版登录态加密了`,
+		`WorkBuddy account (browser)`,
+		`桌面版登录 · 5.6+ 不可用`,
+		`const detail = op && op.message ? String(op.message) : ""`,
+		`showAccountsMessage(activityDetailText(fresh) ||`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("WorkBuddy 登录失败说明缺少 %q", want)
+		}
+	}
+}
+
+func TestScheduleUISurfacesBrokenSystemTask(t *testing.T) {
+	page := accountPage(t)
+	for _, want := range []string{
+		`if (!view.installed || view.last_error)`,
+		`view.last_error ||`,
+		`!view.enabled || !view.installed || !!view.last_error`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("自动执行修复入口缺少 %q", want)
+		}
+	}
+}
+
+func TestAlreadyDoneErrorOnlyAcceptsTerminalSuccessStates(t *testing.T) {
+	page := accountPage(t)
+	for _, want := range []string{
+		`const ALREADY_DONE_STATES = ["already", "signed_confirmed", "signed_provisional",`,
+		`/当前状态：([a-z_]+)/`,
+		`ALREADY_DONE_STATES.indexOf(match[1]) !== -1`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("幂等成功判定缺少 %q", want)
+		}
+	}
+}
+
 func TestFrontendProviderCallsExistInGeneratedBindings(t *testing.T) {
 	page := accountPage(t)
 	data, err := frontendFS.ReadFile("frontend/bindings/qka/internal/gui/boundservice.js")

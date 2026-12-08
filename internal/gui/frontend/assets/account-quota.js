@@ -19,8 +19,10 @@ export function firstQuotaWindow(reading) {
   return windows.length ? windows[0] : null;
 }
 
-// quotaViewForWindow 把单个额度窗口转成 {text, pct}；没有可用读数返回 null。
-// pct 是「已用比例」（0-100），用于细条填充；窗口只给余额时 pct 为 null。
+// quotaViewForWindow 把单个额度窗口转成 {text, pct, remainingPct, usedPct}；
+// 没有可用读数返回 null。pct 是「已用比例」（0-100），用于细条填充；
+// remainingPct / usedPct 是圆环的两种口径。窗口只给余额时比例都为 null——
+// 没有总量就画不出可信的比例，不能拿一个数字冒充 100%。
 export function quotaViewForWindow(window, reading) {
   if (window) {
     const prefix = window.name ? window.name + " · " : "";
@@ -31,18 +33,40 @@ export function quotaViewForWindow(window, reading) {
       return {
         text: prefix + "剩余 " + formatQuotaNumber(remaining) + " / 总量 " +
           formatQuotaNumber(limit) + (window.unit ? " " + window.unit : ""),
+        usedText: prefix + "已用 " + formatQuotaNumber(amount) + " / 总量 " +
+          formatQuotaNumber(limit) + (window.unit ? " " + window.unit : ""),
         pct: Math.max(0, Math.min(100, (amount / limit) * 100)),
+        remainingPct: Math.max(0, Math.min(100, (remaining / limit) * 100)),
+        usedPct: Math.max(0, Math.min(100, (amount / limit) * 100)),
       };
     }
     if (window.balance != null) {
-      return { text: prefix + "剩余 " + formatQuotaNumber(Number(window.balance)), pct: null };
+      return {
+        text: prefix + "剩余 " + formatQuotaNumber(Number(window.balance)),
+        usedText: null,
+        pct: null,
+        remainingPct: null,
+        usedPct: null,
+      };
     }
     if (window.display) {
-      return { text: prefix + String(window.display), pct: null };
+      return {
+        text: prefix + String(window.display),
+        usedText: null,
+        pct: null,
+        remainingPct: null,
+        usedPct: null,
+      };
     }
   }
   if (reading && reading.balance != null && reading.balance !== "") {
-    return { text: "剩余 " + reading.balance, pct: null };
+    return {
+      text: "剩余 " + reading.balance,
+      usedText: null,
+      pct: null,
+      remainingPct: null,
+      usedPct: null,
+    };
   }
   return null;
 }
@@ -58,7 +82,28 @@ export function quotaViewForBalance(balance) {
   if (balance == null) return null;
   const n = Number(balance);
   if (!Number.isFinite(n)) return null;
-  return { text: "剩余 " + formatQuotaNumber(n), pct: null };
+  return {
+    text: "剩余 " + formatQuotaNumber(n),
+    usedText: null,
+    pct: null,
+    remainingPct: null,
+    usedPct: null,
+  };
+}
+
+// quotaPercent 从一次额度观测里取「剩余比例」或「已用比例」（0-100）。
+// 只取第一个非 aside 窗口：它和账号卡展示的是同一个额度口径。没有总量
+// （只有余额或原文）时返回 null，由界面显示「—」，绝不按 100% 处理。
+export function quotaPercent(reading, mode) {
+  const view = quotaViewForReading(reading);
+  if (!view) return null;
+  const value = mode === "used" ? view.usedPct : view.remainingPct;
+  return value != null ? value : null;
+}
+
+// quotaRemainingPercent 保留旧入口，语义不变（剩余比例）。
+export function quotaRemainingPercent(reading) {
+  return quotaPercent(reading, "remaining");
 }
 
 // 把一次观测时刻格式化成「本地」HH:mm。后端 observed_at 是 UTC 的 ISO 串，

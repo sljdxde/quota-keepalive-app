@@ -3,6 +3,7 @@
 package tokenspeed
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"math"
@@ -71,6 +72,8 @@ type Config struct {
 	// DefaultRedline（与 agent-speed 的默认红线 2000 一致）。
 	Redline float64
 	Now     func() time.Time
+	// SaveUsageSamples stores completed usage for the local quota leaderboard.
+	SaveUsageSamples func(context.Context, []UsageSample) error
 }
 
 // DefaultRedline 是红线默认值。agent-speed 默认 2000 tok/s，但那是给「单会话
@@ -180,6 +183,7 @@ type Snapshot struct {
 	TitleCatalog          []TitleThemeDefinition `json:"title_catalog"`
 	Sources               []SourceSnapshot       `json:"sources"`
 	Sessions              []SessionSnapshot      `json:"sessions"`
+	TodayByModel          []ModelUsageSnapshot   `json:"today_by_model"`
 	// IdleSourceCount 是「已配置但今天完全没用过」的数据源数量；界面只用它
 	// 提示「另有 N 个未使用」，不再为它们各占一行空白卡片。
 	IdleSourceCount int    `json:"idle_source_count"`
@@ -216,6 +220,11 @@ type SourceSnapshot struct {
 	TodayInputTokens      int64   `json:"today_input_tokens"`
 	TodayOutputTokens     int64   `json:"today_output_tokens"`
 	TodayTotalTokens      int64   `json:"today_total_tokens"`
+}
+
+type ModelUsageSnapshot struct {
+	Model  string `json:"model"`
+	Tokens int64  `json:"tokens"`
 }
 
 // SessionSnapshot is one local agent transcript's safe, credential-free view.

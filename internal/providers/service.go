@@ -24,6 +24,7 @@ import (
 	"qka/internal/capabilities"
 	"qka/internal/engine"
 	"qka/internal/features"
+	"qka/internal/freetokens"
 	"qka/internal/privacy"
 	"qka/internal/providerruntime"
 	"qka/internal/requestguard"
@@ -189,16 +190,18 @@ type RunSummary struct {
 }
 
 type runResult struct {
-	Provider string
-	Account  string
-	Action   string
-	State    string
-	Executed bool
-	Message  string
-	Credits  *float64
-	Balance  *float64
-	Model    string
-	Err      error
+	Provider      string
+	Account       string
+	Action        string
+	State         string
+	Executed      bool
+	Message       string
+	Credits       *float64
+	Balance       *float64
+	Model         string
+	Err           error
+	ClaimedCredit float64
+	ClaimDay      string
 }
 
 // Service owns provider runtime lifecycle and SQLite projections.
@@ -628,6 +631,19 @@ func cloneView(view View) View {
 	return out
 }
 
+// providerMethodLabel adds the one product caveat a plugin cannot know:
+// WorkBuddy 5.6+ seals the desktop app's sign-in, so only the browser method
+// can create a usable account now.
+func providerMethodLabel(provider, label string) string {
+	if provider != "workbuddy" && provider != "workbuddy-ai" {
+		return label
+	}
+	if strings.Contains(strings.ToLower(label), "desktop") {
+		return label + "（WorkBuddy 5.6+ 不可用，请选浏览器登录）"
+	}
+	return label
+}
+
 // runtimeOmitsStoredAccounts reports whether the runtime's provider list
 // silently dropped accounts that the durable projection still holds. An empty
 // account list for a provider that has stored accounts is the ambiguous case
@@ -950,7 +966,7 @@ func (s *Service) view(ctx context.Context, runtimeItems []providerruntime.Provi
 		}
 		for _, method := range p.Methods {
 			pv.Methods = append(pv.Methods, MethodView{
-				Type: method.Type, Label: method.Label,
+				Type: method.Type, Label: providerMethodLabel(p.ID, method.Label),
 				Placeholder: method.Placeholder, Keyless: method.Keyless,
 			})
 		}
@@ -1334,11 +1350,18 @@ func (s *Service) refreshUsage(ctx context.Context, provider, account string) (p
 	usage, err := host.Usage(ctx, provider, account)
 	persistErr := s.persistAuth(ctx, host)
 	if err != nil {
+		if message, ok := signInFailureMessage(err.Error()); ok {
+			err = errors.New(message)
+		}
 		return providerruntime.Usage{}, errors.Join(err, persistErr)
 	}
 	if strings.TrimSpace(usage.Error) != "" {
+		message := redactMessage(usage.Error)
+		if friendly, ok := signInFailureMessage(usage.Error); ok {
+			message = friendly
+		}
 		return providerruntime.Usage{}, errors.Join(
-			fmt.Errorf("额度查询失败: %s", redactMessage(usage.Error)),
+			fmt.Errorf("额度查询失败: %s", message),
 			persistErr,
 		)
 	}
@@ -1638,7 +1661,8 @@ func (s *Service) Run(
 				return errors.New("今日每日活跃已失败，明天会自动重试")
 			}
 		}
-		return fmt.Errorf("%w（当前状态：%s）", ErrNotExecuted, result.State)
+		detail := firstNonEmpty(result.Message, string(result.State))
+		return fmt.Errorf("%w（当前状态：%s）：%s", ErrNotExecuted, result.State, detail)
 	}
 	// 手动「立即活跃」必须把执行失败如实返回，否则 UI 会把限流/无免费模型
 	// 误报成完成。自动执行走 runOne，不经过这里，仍由 RunSummary 统计。
@@ -1822,6 +1846,7 @@ func (s *Service) runOne(
 	case "checkin":
 		var obs engine.Observation
 		var claimedCredit float64
+		var newCredit bool
 		obs, err := s.engine.Run(ctx,
 			engine.Key{Target: provider, AccountID: account, Operation: engine.Checkin},
 			func(ctx context.Context, _ engine.Key) (engine.ExternalResult, error) {
@@ -1831,6 +1856,9 @@ func (s *Service) runOne(
 						return host.Checkin(ctx, provider, account)
 					})
 				if guardErr != nil {
+					if message, ok := signInFailureMessage(guardErr.Error()); ok {
+						return engine.ExternalResult{Kind: engine.RManualRequired, Message: message}, nil
+					}
 					return engine.ExternalResult{Kind: engine.RRetryable, Message: guardErr.Error()}, nil
 				}
 				if s.riskGuard != nil {
@@ -1839,8 +1867,9 @@ func (s *Service) runOne(
 						s.riskGuard.Record(provider, account, requestguard.ReasonChallenge)
 					}
 				}
-				claimedCredit = upstream.Credit
 				kind := kindForCheckin(upstream.Outcome)
+				claimedCredit = upstream.Credit
+				newCredit = kind == engine.RSuccess && reportsCheckinReceipt(provider)
 				return engine.ExternalResult{Kind: kind, Message: upstream.Message}, nil
 			})
 		if err != nil {
@@ -1850,6 +1879,9 @@ func (s *Service) runOne(
 		result.State = string(obs.State)
 		result.Executed = obs.Executed
 		result.Message = redactMessage(obs.Message)
+		if obs.Executed && newCredit && claimedCredit > 0 {
+			result.ClaimedCredit, result.ClaimDay = claimedCredit, obs.Day
+		}
 		// A successful check-in should immediately show the account's current
 		// quota when the plugin exposes usage. Failure here never rewrites the
 		// check-in result.
@@ -2080,7 +2112,8 @@ func (s *Service) recordRunWithSource(
 		return err
 	}
 	defer tx.Rollback()
-	finished := s.now().UTC().Format(time.RFC3339)
+	now := s.now()
+	finished := now.UTC().Format(time.RFC3339)
 	if _, err := tx.ExecContext(ctx, `
 INSERT INTO runs
   (id, started_at, finished_at, action, state, attempted, succeeded, needs_attention, skipped, message, source)
@@ -2112,6 +2145,12 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			result.Model, finished)
 		if err != nil {
 			return err
+		}
+		if result.ClaimedCredit > 0 {
+			if err := freetokens.RecordCheckinReceipt(ctx, tx, result.Provider, result.Account,
+				result.ClaimDay, now, result.ClaimedCredit); err != nil {
+				return err
+			}
 		}
 		logState, level, logMessage := runResultAudit(result)
 		if err := s.insertLog(ctx, tx, finished, result.Provider, result.Account,
@@ -2329,6 +2368,34 @@ func redactMessage(value string) string {
 	return privacy.SanitizeText(value, 500)
 }
 
+// signInFailureMessage recognizes a sign-in error that retrying cannot fix.
+// WorkBuddy 5.6 and later encrypt the desktop app's tokens, which only the app
+// can read; a desktop-sourced account must sign in again through the browser.
+// Treating that as retryable made every scheduled run fail forever.
+func signInFailureMessage(message string) (string, bool) {
+	lower := strings.ToLower(strings.TrimSpace(message))
+	if lower == "" {
+		return "", false
+	}
+	switch {
+	case strings.Contains(lower, "keeps its sign-in encrypted"):
+		return "登录态已失效：WorkBuddy 5.6 及以后会加密桌面版登录态，QKA 读不到；" +
+			"请点「重新登录」并选择「WorkBuddy account (browser)」用浏览器登录", true
+	case strings.Contains(lower, "desktop isn't signed in"):
+		return "WorkBuddy 桌面版未登录；请点「重新登录」并选择「WorkBuddy account (browser)」用浏览器登录", true
+	}
+	for _, marker := range []string{
+		"not signed in", "isn't signed in", "signed out", "sign in again",
+		"invalid_grant", "invalid_token", "invalid token", "token expired",
+		"login required", "reauthenticate", "re-authenticate",
+	} {
+		if strings.Contains(lower, marker) {
+			return "登录态已失效，请点「重新登录」重新授权后重试", true
+		}
+	}
+	return "", false
+}
+
 // History returns recent provider run items and quota readings. Account IDs
 // are masked before leaving the service.
 // purgeLegacyNoopRunItems 清掉 0.2.4 及之前版本写入的历史垃圾行：
@@ -2457,6 +2524,10 @@ func (s *Service) activity(
 ) (engine.ExternalResult, activityOutcome) {
 	loader, err := host.Load(ctx, provider, account)
 	if err != nil {
+		if message, ok := signInFailureMessage(err.Error()); ok {
+			return engine.ExternalResult{Kind: engine.RFinal, Message: message},
+				activityOutcome{State: "unauthorized", Message: message}
+		}
 		return engine.ExternalResult{Kind: engine.RRetryable, Message: "读取供应商登录态失败"},
 			activityOutcome{State: "failed_retryable", Message: "读取供应商登录态失败"}
 	}
@@ -2511,6 +2582,11 @@ func (s *Service) activity(
 	})
 	if fetchErr != nil {
 		outcome.LatencyMS = time.Since(started).Milliseconds()
+		if message, ok := signInFailureMessage(fetchErr.Error()); ok {
+			outcome.State = "unauthorized"
+			outcome.Message = message
+			return engine.ExternalResult{Kind: engine.RFinal, Message: message}, outcome
+		}
 		outcome.State = "failed_retryable"
 		outcome.Message = "供应商每日活跃请求失败"
 		return engine.ExternalResult{Kind: engine.RRetryable, Message: outcome.Message}, outcome
@@ -2525,6 +2601,11 @@ func (s *Service) activity(
 		})
 		if fetchErr != nil {
 			outcome.LatencyMS = time.Since(started).Milliseconds()
+			if message, ok := signInFailureMessage(fetchErr.Error()); ok {
+				outcome.State = "unauthorized"
+				outcome.Message = message
+				return engine.ExternalResult{Kind: engine.RFinal, Message: message}, outcome
+			}
 			outcome.State = "needs_stream"
 			outcome.Message = "供应商要求流式请求，自动重试仍失败"
 			return engine.ExternalResult{Kind: engine.RRetryable, Message: outcome.Message}, outcome
@@ -2598,6 +2679,11 @@ func (s *Service) workBuddyDailyActivity(
 	})
 	outcome.LatencyMS = time.Since(started).Milliseconds()
 	if fetchErr != nil {
+		if message, ok := signInFailureMessage(fetchErr.Error()); ok {
+			outcome.State = "unauthorized"
+			outcome.Message = message
+			return engine.ExternalResult{Kind: engine.RFinal, Message: message}, outcome
+		}
 		outcome.State = "failed_retryable"
 		outcome.Message = "WorkBuddy 每日活跃上报失败（网络）"
 		return engine.ExternalResult{Kind: engine.RRetryable, Message: outcome.Message}, outcome
@@ -2868,6 +2954,18 @@ func kindForCheckin(outcome string) engine.ResultKind {
 		return engine.RFinal
 	default:
 		return engine.RRetryable
+	}
+}
+
+func reportsCheckinReceipt(provider string) bool {
+	// Some plugins use the advertised campaign amount when the claim returns
+	// no amount. Only include adapters that report the actual grant or read it back.
+	switch provider {
+	case "minimax-code", "minimax-code-global", "workbuddy", "workbuddy-ai",
+		"trae-cn", "trae-global", "autoclaw", "autoclaw-cn":
+		return true
+	default:
+		return false
 	}
 }
 

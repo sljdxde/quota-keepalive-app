@@ -140,6 +140,9 @@ type Service struct {
 	// snapshotMu 只保护已算好的快照。Poll 扫描会话文件要持 mu 写锁上百毫秒，
 	// 若 Snapshot 也读 mu，窗口初始化/刷新的绑定调用会被扫描整段挡住。
 	snapshotMu sync.RWMutex
+	usageMu    sync.Mutex
+	usageQueue map[string]UsageSample
+	usageRetry time.Time
 	files      map[string]*fileState
 	records    map[string]responseRecord
 	deduper    map[string]string
@@ -155,6 +158,8 @@ type Service struct {
 	todayMeasuredMS    int64 // Σ 实测时长（毫秒）
 	todayContributions map[string]usage
 	todayBySource      map[string]usage
+	todayByModel       map[string]int64
+	todayModelByRecord map[string]string
 	availableSources   map[string]bool
 	opencode           map[string]*opencodeSourceState
 	// projectByAgent 记住每个 agent 的项目名，供会话行展示（不使用提示词内容）。
@@ -216,6 +221,8 @@ func New(cfg Config) *Service {
 		todayDate:          todayDate,
 		todayContributions: make(map[string]usage),
 		todayBySource:      make(map[string]usage),
+		todayByModel:       make(map[string]int64),
+		todayModelByRecord: make(map[string]string),
 		availableSources:   make(map[string]bool),
 		projectByAgent:     make(map[string]string),
 		sessionParent:      make(map[string]string),
@@ -228,6 +235,7 @@ func New(cfg Config) *Service {
 			TodayTokenDate: todayDate,
 			Sources:        []SourceSnapshot{},
 			Sessions:       []SessionSnapshot{},
+			TodayByModel:   []ModelUsageSnapshot{},
 			UpdatedAt:      now.Format(time.RFC3339Nano),
 		},
 	}
@@ -354,11 +362,15 @@ func (s *Service) Snapshot() Snapshot {
 	out := snap
 	out.Sources = append([]SourceSnapshot(nil), snap.Sources...)
 	out.Sessions = append([]SessionSnapshot(nil), snap.Sessions...)
+	out.TodayByModel = append([]ModelUsageSnapshot(nil), snap.TodayByModel...)
 	return out
 }
 
 // storeSnapshot publishes a computed snapshot without holding the scan lock.
 func (s *Service) storeSnapshot(snap Snapshot) {
+	snap.Sources = append([]SourceSnapshot(nil), snap.Sources...)
+	snap.Sessions = append([]SessionSnapshot(nil), snap.Sessions...)
+	snap.TodayByModel = append([]ModelUsageSnapshot(nil), snap.TodayByModel...)
 	s.snapshotMu.Lock()
 	s.snapshot = snap
 	s.snapshotMu.Unlock()
@@ -469,6 +481,7 @@ func (s *Service) poll(ctx context.Context) {
 		// 最近几次慢轮询，用户反馈「卡」时不用翻日志文件。
 		s.recordSlowPoll(elapsed, s.cfg.Now())
 	}
+	s.flushUsageSamples(ctx)
 }
 
 // walkDue 判断本轮是否需要重扫目录树；需要时顺带记下这次扫描时间。
@@ -837,6 +850,9 @@ func (s *Service) upsertRecord(record responseRecord) {
 	if record.project == "" {
 		record.project = s.projectByAgent[record.agentID]
 	}
+	if s.cfg.SaveUsageSamples != nil {
+		s.queueUsageSample(record, s.records[record.key])
+	}
 	s.records[record.key] = record
 	s.trackTodayUsage(record)
 }
@@ -855,6 +871,8 @@ func (s *Service) ensureToday(now time.Time) {
 	s.todayMeasuredMS = 0
 	s.todayContributions = make(map[string]usage)
 	s.todayBySource = make(map[string]usage)
+	s.todayByModel = make(map[string]int64)
+	s.todayModelByRecord = make(map[string]string)
 }
 
 func (s *Service) trackTodayUsage(record responseRecord) {
@@ -863,7 +881,21 @@ func (s *Service) trackTodayUsage(record responseRecord) {
 	}
 	contribution := nonNegativeUsage(record.usage)
 	previous := s.todayContributions[record.key]
+	model := strings.TrimSpace(record.model)
+	if model == "" {
+		model = "未知模型"
+	}
+	previousModel := s.todayModelByRecord[record.key]
 	if contribution == previous {
+		if previousModel == model {
+			return
+		}
+		if previousModel != "" {
+			s.todayByModel[previousModel] = maxInt64(
+				0, s.todayByModel[previousModel]-previous.total)
+		}
+		s.todayByModel[model] += contribution.total
+		s.todayModelByRecord[record.key] = model
 		return
 	}
 	s.todayContributions[record.key] = contribution
@@ -893,6 +925,16 @@ func (s *Service) trackTodayUsage(record responseRecord) {
 	total.output += delta.output
 	total.total += delta.total
 	s.todayBySource[source] = total
+	if previousModel == model {
+		s.todayByModel[model] += delta.total
+	} else {
+		if previousModel != "" {
+			s.todayByModel[previousModel] = maxInt64(
+				0, s.todayByModel[previousModel]-previous.total)
+		}
+		s.todayByModel[model] += contribution.total
+	}
+	s.todayModelByRecord[record.key] = model
 }
 
 func nonNegativeUsage(value usage) usage {

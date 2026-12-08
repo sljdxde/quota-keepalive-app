@@ -7,7 +7,7 @@ import (
 )
 
 // latestVersion 是当前代码内置的最新迁移版本号。
-const latestVersion = 9
+const latestVersion = 10
 
 type migration struct {
 	version int
@@ -25,6 +25,7 @@ var migrations = []migration{
 	{version: 7, stmt: schemaV7},
 	{version: 8, stmt: schemaV8},
 	{version: 9, stmt: schemaV9},
+	{version: 10, stmt: schemaV10},
 }
 
 func ensureMigrationsTable(ctx context.Context, db *sql.DB) error {

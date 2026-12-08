@@ -3,6 +3,7 @@ package freetokens
 import (
 	"math"
 	"strings"
+	"time"
 )
 
 // 用户视角的三档：已配置可用 / 有插件待配置 / 暂无插件。
@@ -53,13 +54,15 @@ type Summary struct {
 
 // View 是提供给前端的完整投影。
 type View struct {
-	Deals     []DealView `json:"deals"`
-	Summary   Summary    `json:"summary"`
-	Basis     Basis      `json:"basis"`
-	ServerNow string     `json:"server_now"`
-	FetchedAt string     `json:"fetched_at"`
-	Stale     bool       `json:"stale,omitempty"`
-	Error     string     `json:"error,omitempty"`
+	Deals           []DealView  `json:"deals"`
+	Summary         Summary     `json:"summary"`
+	Basis           Basis       `json:"basis"`
+	ServerNow       string      `json:"server_now"`
+	FetchedAt       string      `json:"fetched_at"`
+	Stale           bool        `json:"stale,omitempty"`
+	Error           string      `json:"error,omitempty"`
+	Collection      *Collection `json:"collection,omitempty"`
+	CollectionError string      `json:"collection_error,omitempty"`
 }
 
 // Classify 把 AIHOT 快照与 QKA provider 现场状态合成为三档视图。
@@ -73,7 +76,7 @@ func Classify(snapshot Snapshot, states []ProviderState, fetchErr error) View {
 		view.Error = fetchErr.Error()
 	}
 	if !snapshot.FetchedAt.IsZero() {
-		view.FetchedAt = snapshot.FetchedAt.Format("2006-01-02T15:04:05Z07:00")
+		view.FetchedAt = snapshot.FetchedAt.Format(time.RFC3339Nano)
 	}
 	view.ServerNow = snapshot.ServerNow
 	for _, deal := range snapshot.Deals {

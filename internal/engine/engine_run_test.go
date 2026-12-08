@@ -78,7 +78,7 @@ func TestRunCheckinMorningProvisional(t *testing.T) {
 
 func TestRunSkipsTerminalSameDay(t *testing.T) {
 	e := newTestEngine(t, fixedClock(afternoon()))
-	ex := &countingExecutor{result: ExternalResult{Kind: RSuccess}}
+	ex := &countingExecutor{result: ExternalResult{Kind: RSuccess, Message: "ok"}}
 
 	if _, err := e.Run(context.Background(), checkinKey, ex.exec()); err != nil {
 		t.Fatal(err)
@@ -90,6 +90,9 @@ func TestRunSkipsTerminalSameDay(t *testing.T) {
 	}
 	if obs.Executed || obs.State != SignedConfirmed {
 		t.Errorf("终态后应只读返回、不执行，executed=%v state=%s", obs.Executed, obs.State)
+	}
+	if obs.Message != "ok" {
+		t.Errorf("终态只读返回应带上次结果说明，实际 %q", obs.Message)
 	}
 	if ex.callCount() != 1 {
 		t.Errorf("目标侧请求应只发生一次，实际 %d", ex.callCount())

@@ -12,11 +12,11 @@ func TestDecodeWindowRejectsBurstsAndImpossibleRates(t *testing.T) {
 	if got := decodeWindow(100, 199, 100); got != 0 {
 		t.Fatalf("window shorter than 100ms = %d, want 0", got)
 	}
-	if got := decodeWindow(1000, 1100, 1000); got != 100 {
-		t.Fatalf("at 10000 tok/s = %d, want 100", got)
+	if got := decodeWindow(300, 1100, 1000); got != 100 {
+		t.Fatalf("at 3000 tok/s = %d, want 100", got)
 	}
-	if got := decodeWindow(1001, 1100, 1000); got != 0 {
-		t.Fatalf("above 10000 tok/s = %d, want 0", got)
+	if got := decodeWindow(301, 1100, 1000); got != 0 {
+		t.Fatalf("above 3000 tok/s = %d, want 0", got)
 	}
 }
 

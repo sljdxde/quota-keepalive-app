@@ -4,7 +4,7 @@
 // 设计边界（参考 free-token-monitor 的 magpie 页面插件）：
 //   - 只展示厂商/平台自己的官方额度，不展示第三方中转站；
 //   - 数据在打开页面时按需拉一次，不在后台轮询，不落盘、不镜像；
-//   - 只读公开数据，不读取任何密钥；对 AIHOT 使用诚实 UA。
+//   - 只读公开数据，不读取任何密钥；请求使用随机桌面浏览器 UA。
 package freetokens
 
 import (
@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net/http"
 	"strings"
 	"sync"
@@ -28,8 +29,16 @@ import (
 // （见 markdown.go）。turbo 解码器保留在 turbo.go，供旧数据格式回退使用。
 const DataURL = "https://aihot.news/free-tokens.md"
 
-// userAgent 使用诚实 UA，不伪装成浏览器（与参考实现一致）。
-const userAgent = "QuotaKeepalive/0.1 (+local desktop app; free-tokens)"
+// desktopUserAgents 是常见桌面浏览器的独立身份池。每个上游请求随机选择一项，
+// 避免缓存或上游按固定客户端标识长期返回同一种响应。
+var desktopUserAgents = [...]string{
+	"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15",
+	"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Safari/537.36",
+	"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Safari/537.36 Edg/139.0.0.0",
+	"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Safari/537.36",
+	"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Safari/537.36 Edg/139.0.0.0",
+	"Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:141.0) Gecko/20100101 Firefox/141.0",
+}
 
 // defaultTTL 是内存缓存时长：AIHOT 一天更新数次，10 分钟内复用即可，
 // 避免用户来回切页反复打上游。
@@ -86,6 +95,15 @@ type Snapshot struct {
 
 // Fetch 拉取并解析 AIHOT 数据。client 为空时用带 15s 超时的默认 client。
 func Fetch(ctx context.Context, client *http.Client, url string) (Snapshot, error) {
+	return fetchWithUserAgentPicker(ctx, client, url, rand.IntN)
+}
+
+func fetchWithUserAgentPicker(
+	ctx context.Context,
+	client *http.Client,
+	url string,
+	pickIndex func(int) int,
+) (Snapshot, error) {
 	if url == "" {
 		url = DataURL
 	}
@@ -96,7 +114,7 @@ func Fetch(ctx context.Context, client *http.Client, url string) (Snapshot, erro
 	if err != nil {
 		return Snapshot{}, err
 	}
-	request.Header.Set("User-Agent", userAgent)
+	request.Header.Set("User-Agent", desktopUserAgents[pickIndex(len(desktopUserAgents))])
 	request.Header.Set("Accept", "text/plain")
 	response, err := client.Do(request)
 	if err != nil {
@@ -166,36 +184,22 @@ func NewService() *Service {
 // 快照（若存在）并附带错误，让 UI 能显示「旧数据 + 错误提示」。
 func (s *Service) Get(ctx context.Context) (Snapshot, bool, error) {
 	s.mu.Lock()
-	cached := s.snapshot
-	age := time.Since(s.fetched)
-	s.mu.Unlock()
-	ttl := s.TTL
-	if ttl <= 0 {
-		ttl = defaultTTL
-	}
-	if !cached.FetchedAt.IsZero() && age < ttl {
-		return cached, false, nil
-	}
-	s.mu.Lock()
 	defer s.mu.Unlock()
-	snapshot, err := Fetch(ctx, s.Client, s.URL)
-	if err != nil {
-		s.lastErr = err
-		if !s.snapshot.FetchedAt.IsZero() {
-			return s.snapshot, true, err
-		}
-		return Snapshot{}, false, err
+	if !s.snapshot.FetchedAt.IsZero() && time.Since(s.fetched) < s.cacheTTL() {
+		return s.snapshot, s.lastErr != nil, s.lastErr
 	}
-	s.snapshot = snapshot
-	s.fetched = time.Now()
-	s.lastErr = nil
-	return snapshot, false, nil
+	snapshot, err := s.refreshLocked(ctx)
+	return snapshot, err != nil && !snapshot.FetchedAt.IsZero(), err
 }
 
 // Refresh 强制重新拉取（用于页面的「刷新」按钮）。
 func (s *Service) Refresh(ctx context.Context) (Snapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.refreshLocked(ctx)
+}
+
+func (s *Service) refreshLocked(ctx context.Context) (Snapshot, error) {
 	snapshot, err := Fetch(ctx, s.Client, s.URL)
 	if err != nil {
 		s.lastErr = err
@@ -205,6 +209,24 @@ func (s *Service) Refresh(ctx context.Context) (Snapshot, error) {
 	s.fetched = time.Now()
 	s.lastErr = nil
 	return snapshot, nil
+}
+
+func (s *Service) cacheTTL() time.Duration {
+	if s.TTL > 0 {
+		return s.TTL
+	}
+	return defaultTTL
+}
+
+// CurrentForClaim rejects stale and superseded feed snapshots before accepting a report.
+func (s *Service) CurrentForClaim(fetchedAt string) (Snapshot, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.lastErr != nil || s.fetched.IsZero() || time.Since(s.fetched) >= s.cacheTTL() ||
+		s.snapshot.FetchedAt.Format(time.RFC3339Nano) != fetchedAt {
+		return Snapshot{}, errors.New("额度快照已失效，请刷新后再确认")
+	}
+	return s.snapshot, nil
 }
 
 // ErrUnavailable 是没有任何可用快照时的稳定错误。

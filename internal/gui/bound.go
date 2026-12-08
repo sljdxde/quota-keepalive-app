@@ -70,7 +70,10 @@ type Deps struct {
 	TokenSpeedGet func(ctx context.Context) (tokenspeed.Snapshot, error)
 	// FreeTokens 返回 AIHOT 免费额度（Token 羊毛）的三档视图；为空时页面不可用。
 	// force=true 时绕过内存缓存强制拉取。
-	FreeTokens func(ctx context.Context, force bool) (freetokens.View, error)
+	FreeTokens            func(ctx context.Context, force bool) (freetokens.View, error)
+	FreeTokensConfirm     func(ctx context.Context, id, fetchedAt string) error
+	FreeTokensLeaderboard func(ctx context.Context) (freetokens.Leaderboard, error)
+	FreeTokensReveal      func(ctx context.Context) error
 	// OpenURL 用系统浏览器打开一个已校验的 http(s) 链接。
 	OpenURL func(url string) error
 	// TokenSpeed 是本机 Agent 日志速度服务；为空时不启动菜单栏实时标签。
@@ -382,6 +385,31 @@ func (s *BoundService) FreeTokensGet(force bool) (json.RawMessage, error) {
 		return nil, err
 	}
 	return json.Marshal(view)
+}
+
+func (s *BoundService) FreeTokensConfirm(id, fetchedAt string) error {
+	if s.deps.FreeTokensConfirm == nil {
+		return errNotWired
+	}
+	return s.deps.FreeTokensConfirm(context.Background(), id, fetchedAt)
+}
+
+func (s *BoundService) FreeTokensLeaderboard() (json.RawMessage, error) {
+	if s.deps.FreeTokensLeaderboard == nil {
+		return nil, errNotWired
+	}
+	view, err := s.deps.FreeTokensLeaderboard(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(view)
+}
+
+func (s *BoundService) FreeTokensReveal() error {
+	if s.deps.FreeTokensReveal == nil {
+		return errNotWired
+	}
+	return s.deps.FreeTokensReveal(context.Background())
 }
 
 // OpenURL 用系统浏览器打开外部链接（仅允许 http/https，非法链接返回错误）。

@@ -29,10 +29,12 @@ func TestTodayUsageResetsAtBeijingMidnight(t *testing.T) {
 	now = beforeMidnight.Add(2 * time.Minute)
 	service.ensureToday(now)
 	if service.todayDate != beijingDay(now) || service.todayTotal != 0 ||
-		len(service.todayContributions) != 0 || len(service.todayBySource) != 0 {
-		t.Fatalf("midnight reset failed: date=%s total=%d contributions=%v sources=%v",
+		len(service.todayContributions) != 0 || len(service.todayBySource) != 0 ||
+		len(service.todayByModel) != 0 || len(service.todayModelByRecord) != 0 {
+		t.Fatalf("midnight reset failed: date=%s total=%d contributions=%v sources=%v models=%v modelRecords=%v",
 			service.todayDate, service.todayTotal,
-			service.todayContributions, service.todayBySource)
+			service.todayContributions, service.todayBySource,
+			service.todayByModel, service.todayModelByRecord)
 	}
 
 	service.upsertRecord(responseRecord{
@@ -46,6 +48,51 @@ func TestTodayUsageResetsAtBeijingMidnight(t *testing.T) {
 	if service.todayTotal != 100 || service.todayBySource["codex"].total != 100 {
 		t.Fatalf("new-day usage was not counted independently: total=%d sources=%v",
 			service.todayTotal, service.todayBySource)
+	}
+}
+
+func TestTodayByModelUsesIncrementalRealUsage(t *testing.T) {
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, beijingZone)
+	service := New(Config{Now: func() time.Time { return now }})
+	endMS := now.UnixMilli()
+
+	service.upsertRecord(responseRecord{
+		key: "codex:model-a", source: "codex", model: "glm-5.3",
+		endMS: endMS, usage: usage{total: 100},
+	})
+	service.upsertRecord(responseRecord{
+		key: "codex:model-a", source: "codex", model: "glm-5.3",
+		endMS: endMS, usage: usage{total: 300},
+	})
+	service.upsertRecord(responseRecord{
+		key: "codex:model-b", source: "codex", model: "deepseek-v4",
+		endMS: endMS, usage: usage{total: 200},
+	})
+	service.upsertRecord(responseRecord{
+		key: "codex:model-b", source: "codex", model: "glm-5.3",
+		endMS: endMS, usage: usage{total: 200},
+	})
+
+	snapshot := service.computeSnapshot(now)
+	if got := snapshot.TodayByModel; len(got) != 1 ||
+		got[0].Model != "glm-5.3" || got[0].Tokens != 500 {
+		t.Fatalf("today_by_model = %+v, want glm-5.3=500", got)
+	}
+	if snapshot.TodayTotalTokens != 500 {
+		t.Fatalf("today total = %d, want 500", snapshot.TodayTotalTokens)
+	}
+
+	service.storeSnapshot(snapshot)
+	published := service.Snapshot()
+	published.TodayByModel[0].Tokens = 1
+	if got := service.Snapshot().TodayByModel[0].Tokens; got != 500 {
+		t.Fatalf("Snapshot reads should not expose internal today_by_model, got %d", got)
+	}
+
+	nextDay := now.Add(24 * time.Hour)
+	service.ensureToday(nextDay)
+	if got := service.computeSnapshot(nextDay).TodayByModel; len(got) != 0 {
+		t.Fatalf("today_by_model should reset at midnight, got %+v", got)
 	}
 }
 

@@ -53,15 +53,19 @@ func (s *Service) ingest(source, fileID string, state *fileState, line []byte) {
 }
 
 const (
-	maxDecodeRate   = 10000.0
-	minDecodeMS     = int64(100)
-	heldShare       = int64(4)
-	thinkPace       = int64(20)
-	codexWindowMS   = int64(1000)
-	codexBodyTokens = int64(100)
-	floorBodyTokens = int64(1000)
-	floorWindowMS   = int64(1000)
-	maxResponseAge  = 15 * time.Minute
+	// MaxMeasuredTokensPerSecond rejects timestamps that imply physically
+	// implausible decode rates. The 3s live window scales this response-level
+	// ceiling down further before it reaches the UI.
+	MaxMeasuredTokensPerSecond = 3000.0
+	maxDecodeRate              = MaxMeasuredTokensPerSecond
+	minDecodeMS                = int64(100)
+	heldShare                  = int64(4)
+	thinkPace                  = int64(20)
+	codexWindowMS              = int64(1000)
+	codexBodyTokens            = int64(100)
+	floorBodyTokens            = int64(1000)
+	floorWindowMS              = int64(1000)
+	maxResponseAge             = 15 * time.Minute
 )
 
 type liveRate struct {
@@ -614,6 +618,18 @@ func (s *Service) computeSnapshot(now time.Time) Snapshot {
 	out.TodayOutputTokens = s.todayOutput
 	out.TodayInputTokens = s.todayInput
 	out.TodayRequests = s.todayRequests
+	out.TodayByModel = make([]ModelUsageSnapshot, 0, len(s.todayByModel))
+	for model, tokens := range s.todayByModel {
+		if tokens > 0 {
+			out.TodayByModel = append(out.TodayByModel, ModelUsageSnapshot{Model: model, Tokens: tokens})
+		}
+	}
+	sort.SliceStable(out.TodayByModel, func(i, j int) bool {
+		if out.TodayByModel[i].Tokens == out.TodayByModel[j].Tokens {
+			return out.TodayByModel[i].Model < out.TodayByModel[j].Model
+		}
+		return out.TodayByModel[i].Tokens > out.TodayByModel[j].Tokens
+	})
 	if s.todayMeasuredMS > 0 {
 		out.TodayAverageTokens = roundRate(
 			float64(s.todayMeasured) / (float64(s.todayMeasuredMS) / 1000))

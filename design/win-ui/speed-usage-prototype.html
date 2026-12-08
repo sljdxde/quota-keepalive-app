@@ -1,0 +1,2333 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quota Keepalive · 速度和用量原型</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f5f7f6;
+      --surface: rgba(255, 255, 255, .94);
+      --surface-solid: #fff;
+      --surface-soft: #f7f9f8;
+      --surface-raised: #fbfcfb;
+      --ink: #15211d;
+      --ink-2: #43514c;
+      --ink-3: #7b8984;
+      --line: #dfe5e2;
+      --line-soft: #ebefed;
+      --accent: #087f7b;
+      --accent-strong: #056b68;
+      --accent-soft: #e6f5f2;
+      --ok: #16794f;
+      --ok-soft: #e8f6ef;
+      --warn: #b76511;
+      --bad: #c7483e;
+      --gold: #d79518;
+      --star-1: #0a8f89;
+      --star-2: #49a6b8;
+      --star-3: #4d9a64;
+      --star-4: #c28a20;
+      --shadow: 0 18px 48px rgba(24, 49, 40, .08);
+      --shadow-soft: 0 8px 24px rgba(24, 49, 40, .06);
+      --radius-xl: 22px;
+      --radius-lg: 18px;
+      --radius-md: 13px;
+      --radius-sm: 9px;
+      --mono: "SFMono-Regular", "SF Mono", "JetBrains Mono", "Cascadia Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #101714;
+      --surface: rgba(24, 33, 29, .96);
+      --surface-solid: #18211d;
+      --surface-soft: #1c2722;
+      --surface-raised: #202c26;
+      --ink: #edf4f0;
+      --ink-2: #b8c6c0;
+      --ink-3: #84938d;
+      --line: #2e3d36;
+      --line-soft: #26342e;
+      --accent: #54c5bb;
+      --accent-strong: #77d8cf;
+      --accent-soft: #183b36;
+      --ok: #61cf99;
+      --ok-soft: #17382a;
+      --warn: #efad62;
+      --bad: #ee7d73;
+      --gold: #e7b654;
+      --star-1: #53c9c0;
+      --star-2: #64aec0;
+      --star-3: #79b98c;
+      --star-4: #e1b65d;
+      --shadow: 0 22px 56px rgba(0, 0, 0, .3);
+      --shadow-soft: 0 9px 26px rgba(0, 0, 0, .22);
+    }
+
+    * { box-sizing: border-box; }
+    html, body { min-height: 100%; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 12% -10%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 30%),
+        radial-gradient(circle at 90% 0%, color-mix(in srgb, var(--star-4) 8%, transparent), transparent 26%),
+        var(--bg);
+      font-family: var(--sans);
+      font-size: 14px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input { font: inherit; }
+    button { color: inherit; }
+    button:focus-visible, input:focus-visible, [tabindex]:focus-visible {
+      outline: 2px solid color-mix(in srgb, var(--accent) 72%, white);
+      outline-offset: 2px;
+    }
+
+    .window {
+      min-height: 100vh;
+      overflow: hidden;
+    }
+
+    .topbar {
+      position: sticky;
+      z-index: 40;
+      top: 0;
+      display: grid;
+      grid-template-columns: auto auto minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 18px;
+      min-height: 68px;
+      padding: 0 24px;
+      border-bottom: 1px solid var(--line);
+      background: color-mix(in srgb, var(--surface-solid) 88%, transparent);
+      backdrop-filter: blur(20px) saturate(1.15);
+    }
+
+    .traffic {
+      display: flex;
+      gap: 8px;
+    }
+    .traffic i {
+      display: block;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .12);
+    }
+    .traffic i:nth-child(1) { background: #ff5f57; }
+    .traffic i:nth-child(2) { background: #febc2e; }
+    .traffic i:nth-child(3) { background: #28c840; }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 750;
+      white-space: nowrap;
+    }
+    .brand-mark {
+      display: grid;
+      width: 34px;
+      height: 34px;
+      place-items: center;
+      border-radius: 10px;
+      color: #d8fff9;
+      background: linear-gradient(145deg, #0f2520, #1b6f68);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18);
+      font-size: 19px;
+      font-weight: 900;
+    }
+
+    .main-nav {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      min-width: 0;
+    }
+    .nav-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 38px;
+      padding: 0 12px;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      color: var(--ink-2);
+      background: transparent;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .nav-item:hover { background: var(--surface-soft); }
+    .nav-item.is-active {
+      border-color: var(--line);
+      color: var(--ink);
+      background: var(--surface-solid);
+      box-shadow: var(--shadow-soft);
+      font-weight: 680;
+    }
+    .nav-icon { color: var(--ink-3); font-size: 16px; }
+
+    .top-tools { display: flex; gap: 7px; }
+    .icon-btn {
+      display: grid;
+      width: 36px;
+      height: 36px;
+      place-items: center;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      color: var(--ink-2);
+      background: transparent;
+      cursor: pointer;
+    }
+    .icon-btn:hover { border-color: var(--line); background: var(--surface-soft); }
+    .icon-btn.is-spinning svg { animation: spin .7s ease; }
+
+    .page {
+      width: min(1540px, calc(100% - 48px));
+      margin: 0 auto;
+      padding: 28px 0 44px;
+    }
+
+    .page-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 24px;
+      margin-bottom: 18px;
+    }
+    .title-block h1 {
+      margin: 0;
+      font-size: clamp(24px, 2vw, 31px);
+      letter-spacing: -.04em;
+    }
+    .title-block p {
+      max-width: 690px;
+      margin: 7px 0 0;
+      color: var(--ink-3);
+      line-height: 1.65;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 10px;
+      max-width: 780px;
+    }
+    .control-group {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px;
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      background: color-mix(in srgb, var(--surface-solid) 86%, transparent);
+      box-shadow: 0 2px 8px rgba(24, 49, 40, .03);
+    }
+    .control-label {
+      padding-left: 7px;
+      color: var(--ink-3);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .06em;
+      white-space: nowrap;
+    }
+    .segment {
+      display: flex;
+      gap: 2px;
+    }
+    .segment button {
+      min-height: 31px;
+      padding: 0 11px;
+      border: 1px solid transparent;
+      border-radius: 9px;
+      color: var(--ink-2);
+      background: transparent;
+      cursor: pointer;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .segment button:hover { background: var(--surface-soft); }
+    .segment button[aria-pressed="true"] {
+      border-color: var(--line);
+      color: var(--accent-strong);
+      background: var(--surface-solid);
+      box-shadow: 0 2px 7px rgba(24, 49, 40, .08);
+      font-weight: 700;
+    }
+    .button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      min-height: 39px;
+      padding: 0 14px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--surface-solid);
+      cursor: pointer;
+      font-weight: 650;
+      box-shadow: 0 2px 8px rgba(24, 49, 40, .04);
+      white-space: nowrap;
+    }
+    .button:hover { background: var(--surface-soft); transform: translateY(-1px); }
+    .button.primary {
+      border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+      color: var(--accent-strong);
+      background: var(--accent-soft);
+    }
+
+    .hero {
+      position: relative;
+      display: grid;
+      grid-template-columns: 98px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 20px;
+      min-height: 148px;
+      padding: 22px 24px;
+      overflow: hidden;
+      border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--line));
+      border-radius: var(--radius-xl);
+      background:
+        radial-gradient(circle at 12% 35%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 22%),
+        linear-gradient(135deg, color-mix(in srgb, var(--accent-soft) 66%, var(--surface-solid)), var(--surface-solid) 58%);
+      box-shadow: var(--shadow);
+    }
+    .hero::after {
+      content: "";
+      position: absolute;
+      inset: auto -12% -80% 40%;
+      height: 190px;
+      border-radius: 50%;
+      background: radial-gradient(ellipse, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%);
+      pointer-events: none;
+    }
+
+    .orb {
+      position: relative;
+      width: 90px;
+      height: 90px;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background:
+        radial-gradient(circle at 32% 28%, rgba(255,255,255,.96) 0 7%, transparent 8%),
+        radial-gradient(circle at 42% 42%, #fff7d7 0 17%, #f6a6b8 18% 29%, #71d8cd 30% 44%, #7da7ee 45% 57%, #d9e9ff 58% 69%, #5b9bdb 70%);
+      box-shadow:
+        0 0 0 6px color-mix(in srgb, var(--accent) 13%, transparent),
+        0 10px 30px color-mix(in srgb, var(--accent) 24%, transparent),
+        inset -9px -12px 18px rgba(30, 63, 72, .24);
+      animation: orb-breathe 3.8s ease-in-out infinite;
+      cursor: pointer;
+    }
+    .orb::before {
+      content: "";
+      position: absolute;
+      inset: -7px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      border-top-color: #efc83c;
+      border-right-color: #5bc9be;
+      border-bottom-color: #ee7393;
+      transform: rotate(-25deg);
+      animation: orbit 7s linear infinite;
+    }
+    .orb::after {
+      content: "";
+      position: absolute;
+      inset: 12px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, .48);
+      box-shadow: inset 0 0 22px rgba(255, 255, 255, .26);
+    }
+
+    .hero-main { min-width: 0; }
+    .su-range {
+      width: max-content;
+      margin-bottom: 10px;
+      padding: 3px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--surface-soft);
+    }
+    .su-range button {
+      min-height: 28px;
+      padding: 0 10px;
+      font-size: 11px;
+    }
+    .speed-row {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 9px;
+      min-width: 0;
+    }
+    .live-speed {
+      font-family: var(--mono);
+      font-size: clamp(42px, 5vw, 66px);
+      font-weight: 800;
+      line-height: .95;
+      letter-spacing: -.07em;
+      font-variant-numeric: tabular-nums;
+    }
+    .speed-unit { color: var(--ink-3); font-size: 15px; font-weight: 650; }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      min-height: 27px;
+      padding: 0 10px;
+      border: 1px solid color-mix(in srgb, var(--ok) 23%, var(--line));
+      border-radius: 999px;
+      color: var(--ok);
+      background: var(--ok-soft);
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .status-pill i {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+      animation: status-pulse 1.6s ease-out infinite;
+    }
+    .live-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 14px;
+      margin-top: 11px;
+      color: var(--ink-2);
+      font-size: 12.5px;
+    }
+    .live-meta b { color: var(--ink); font-family: var(--mono); }
+    .meter {
+      width: min(720px, 100%);
+      height: 5px;
+      margin-top: 13px;
+      overflow: hidden;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--accent) 12%, var(--line-soft));
+    }
+    .meter i {
+      display: block;
+      width: 46%;
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 40%, var(--star-3)));
+      transition: width .5s ease;
+    }
+
+    .hero-facts {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(104px, auto));
+      gap: 18px;
+      padding-left: 24px;
+      border-left: 1px solid color-mix(in srgb, var(--accent) 18%, var(--line));
+    }
+    .hero-fact span {
+      display: block;
+      color: var(--ink-3);
+      font-size: 11px;
+      white-space: nowrap;
+    }
+    .hero-fact strong {
+      display: block;
+      margin-top: 6px;
+      font-family: var(--mono);
+      font-size: 17px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .dashboard {
+      display: grid;
+      grid-template-columns: minmax(330px, .72fr) minmax(0, 1.55fr);
+      gap: 16px;
+      margin-top: 16px;
+      align-items: start;
+    }
+    .side, .content {
+      display: grid;
+      gap: 16px;
+      min-width: 0;
+    }
+    .card {
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      background: var(--surface);
+      box-shadow: var(--shadow-soft);
+      backdrop-filter: blur(12px);
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 17px 18px 0;
+    }
+    .card-head h2, .card-head h3 {
+      margin: 0;
+      font-size: 16px;
+      letter-spacing: -.015em;
+    }
+    .card-head p {
+      margin: 4px 0 0;
+      color: var(--ink-3);
+      font-size: 11.5px;
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 9px;
+      padding: 16px;
+    }
+    .summary-tile {
+      min-width: 0;
+      padding: 14px;
+      border: 1px solid var(--line-soft);
+      border-radius: var(--radius-md);
+      background: var(--surface-raised);
+    }
+    .summary-tile span {
+      display: block;
+      color: var(--ink-3);
+      font-size: 11.5px;
+    }
+    .summary-tile strong {
+      display: block;
+      margin-top: 8px;
+      font-family: var(--mono);
+      font-size: 20px;
+      letter-spacing: -.04em;
+      font-variant-numeric: tabular-nums;
+    }
+    .summary-foot {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 16px 14px;
+      border-top: 1px solid var(--line-soft);
+      color: var(--ink-3);
+      font-size: 11px;
+    }
+    .summary-models {
+      display: grid;
+      gap: 3px;
+      padding: 0 16px;
+    }
+    .su-model-rank {
+      display: grid;
+      grid-template-columns: 22px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 9px;
+      min-height: 34px;
+      padding: 4px 5px;
+      border: 1px solid transparent;
+      border-radius: 7px;
+      background: transparent;
+      cursor: pointer;
+      text-align: left;
+    }
+    .su-model-rank:hover, .su-model-rank.is-active {
+      border-color: var(--line);
+      background: var(--surface-soft);
+    }
+    .su-model-rank > i {
+      display: grid;
+      width: 20px;
+      height: 20px;
+      place-items: center;
+      border: 1px solid var(--line);
+      border-radius: 50%;
+      color: var(--ink-3);
+      font-family: var(--mono);
+      font-size: 9px;
+      font-style: normal;
+    }
+    .su-model-rank > span {
+      overflow: hidden;
+      color: var(--ink-2);
+      font-size: 10.5px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .su-model-rank > b {
+      color: var(--ink);
+      font-family: var(--mono);
+      font-size: 10.5px;
+    }
+
+    .heat-wrap { padding: 16px 18px 18px; }
+    .heat-layout {
+      display: grid;
+      grid-template-columns: 20px minmax(0, 1fr);
+      gap: 6px;
+    }
+    .heat-weekdays {
+      display: grid;
+      grid-template-rows: repeat(7, 1fr);
+      align-items: center;
+      color: var(--ink-3);
+      font-size: 9px;
+    }
+    .heat-grid {
+      display: grid;
+      grid-template-columns: repeat(26, minmax(5px, 1fr));
+      grid-template-rows: repeat(7, 10px);
+      grid-auto-flow: column;
+      gap: 3px;
+      min-width: 0;
+    }
+    .heat-cell {
+      width: 100%;
+      height: 10px;
+      min-width: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 2.5px;
+      background: color-mix(in srgb, var(--ink-3) 12%, var(--surface-soft));
+      cursor: pointer;
+      transition: transform .14s ease, box-shadow .14s ease;
+    }
+    .heat-cell:hover, .heat-cell:focus-visible {
+      transform: scale(1.35);
+      box-shadow: 0 0 0 1.5px var(--ink);
+    }
+    .heat-cell[data-level="1"] { background: color-mix(in srgb, var(--ok) 20%, var(--surface-soft)); }
+    .heat-cell[data-level="2"] { background: color-mix(in srgb, var(--ok) 38%, var(--surface-soft)); }
+    .heat-cell[data-level="3"] { background: color-mix(in srgb, var(--ok) 60%, var(--surface-soft)); }
+    .heat-cell[data-level="4"] { background: var(--ok); }
+    .heat-cell.is-selected { box-shadow: 0 0 0 2px var(--ink); }
+    .heat-cell:disabled { cursor: default; opacity: .34; }
+    .heat-legend {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 4px;
+      margin-top: 10px;
+      color: var(--ink-3);
+      font-size: 9px;
+    }
+    .heat-legend i {
+      width: 9px;
+      height: 9px;
+      border-radius: 2px;
+      background: color-mix(in srgb, var(--ink-3) 12%, var(--surface-soft));
+    }
+    .heat-legend i[data-level="1"] { background: color-mix(in srgb, var(--ok) 20%, var(--surface-soft)); }
+    .heat-legend i[data-level="2"] { background: color-mix(in srgb, var(--ok) 38%, var(--surface-soft)); }
+    .heat-legend i[data-level="3"] { background: color-mix(in srgb, var(--ok) 60%, var(--surface-soft)); }
+    .heat-legend i[data-level="4"] { background: var(--ok); }
+    .heat-detail {
+      min-height: 58px;
+      margin-top: 12px;
+      padding: 10px 11px;
+      border: 1px solid var(--line-soft);
+      border-radius: 10px;
+      background: var(--surface-soft);
+      font-size: 11px;
+    }
+    .heat-detail strong { display: block; margin-bottom: 6px; }
+    .heat-detail div { display: flex; flex-wrap: wrap; gap: 5px 13px; color: var(--ink-3); }
+    .heat-detail b { color: var(--ink); font-family: var(--mono); }
+
+    .trend-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 17px 18px 8px;
+    }
+    .trend-head h2 { margin: 0; font-size: 16px; }
+    .trend-head p { margin: 4px 0 0; color: var(--ink-3); font-size: 11.5px; }
+    .mini-segment {
+      display: flex;
+      padding: 3px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--surface-soft);
+    }
+    .mini-segment button {
+      min-height: 27px;
+      padding: 0 10px;
+      border: 0;
+      border-radius: 7px;
+      color: var(--ink-3);
+      background: transparent;
+      cursor: pointer;
+      font-size: 11px;
+    }
+    .mini-segment button[aria-pressed="true"] {
+      color: var(--ink);
+      background: var(--surface-solid);
+      box-shadow: 0 1px 5px rgba(24, 49, 40, .1);
+      font-weight: 700;
+    }
+    .trend-chart {
+      position: relative;
+      height: 190px;
+      margin: 10px 18px 0;
+      padding: 18px 8px 8px 30px;
+      border: 1px solid var(--line-soft);
+      border-radius: 12px;
+      background:
+        repeating-linear-gradient(to bottom, transparent 0 43px, var(--line-soft) 44px 45px),
+        var(--surface-raised);
+    }
+    .bar-chart {
+      display: flex;
+      align-items: flex-end;
+      gap: 5px;
+      height: 100%;
+    }
+    .bar-item {
+      position: relative;
+      display: flex;
+      flex: 1;
+      align-items: flex-end;
+      height: 100%;
+      min-width: 3px;
+      border: 0;
+      padding: 0;
+      background: transparent;
+      cursor: pointer;
+    }
+    .bar-item i {
+      display: block;
+      width: 100%;
+      height: var(--bar-height);
+      min-height: 2px;
+      border-radius: 4px 4px 1px 1px;
+      background: linear-gradient(180deg, color-mix(in srgb, var(--ok) 58%, white), var(--ok));
+      transition: filter .14s ease, transform .14s ease;
+      transform-origin: bottom;
+      animation: bar-in .5s cubic-bezier(.2,.8,.2,1) both;
+      animation-delay: calc(var(--bar-order) * 13ms);
+    }
+    .bar-item:hover i, .bar-item:focus-visible i {
+      filter: brightness(1.12);
+      transform: scaleX(1.18);
+    }
+    .bar-item.is-peak i {
+      background: linear-gradient(180deg, color-mix(in srgb, var(--warn) 64%, white), var(--warn));
+    }
+    .trend-foot {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 18px 17px;
+      color: var(--ink-3);
+      font-size: 10.5px;
+    }
+
+    .total-card { padding-bottom: 18px; }
+    .total-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 20px 22px 0;
+    }
+    .eyebrow {
+      color: var(--ink-3);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .13em;
+      text-transform: uppercase;
+    }
+    .total-value {
+      margin-top: 7px;
+      font-family: var(--mono);
+      font-size: clamp(38px, 5.1vw, 66px);
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -.075em;
+      font-variant-numeric: tabular-nums;
+    }
+    .total-unit { margin-left: 7px; color: var(--ink-3); font-family: var(--sans); font-size: 16px; font-weight: 650; letter-spacing: 0; }
+    .total-sub {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px 14px;
+      margin-top: 10px;
+      color: var(--ink-3);
+      font-size: 11.5px;
+    }
+    .snapshot-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 9px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--ink-3);
+      background: var(--surface-soft);
+      font-size: 10.5px;
+      white-space: nowrap;
+    }
+    .snapshot-badge::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--ok);
+    }
+
+    .model-section {
+      display: grid;
+      grid-template-columns: 180px minmax(0, 1fr);
+      align-items: center;
+      gap: 22px;
+      margin: 20px 22px 0;
+      padding: 17px;
+      border: 1px solid var(--line-soft);
+      border-radius: 15px;
+      background:
+        radial-gradient(circle at 12% 15%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 28%),
+        var(--surface-raised);
+    }
+    .donut {
+      position: relative;
+      width: 156px;
+      height: 156px;
+      margin: auto;
+    }
+    .donut svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+    .donut circle { transition: stroke-width .16s ease, opacity .16s ease; }
+    .donut-center {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-content: center;
+      text-align: center;
+      pointer-events: none;
+    }
+    .donut-center b { font-family: var(--mono); font-size: 24px; }
+    .donut-center span { margin-top: 3px; color: var(--ink-3); font-size: 10.5px; }
+    .model-list { display: grid; gap: 7px; min-width: 0; }
+    .model-row {
+      display: grid;
+      grid-template-columns: 12px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      min-height: 38px;
+      padding: 7px 9px;
+      border: 1px solid transparent;
+      border-radius: 9px;
+      background: transparent;
+      cursor: pointer;
+      text-align: left;
+    }
+    .model-row:hover, .model-row.is-active {
+      border-color: var(--line);
+      background: var(--surface-solid);
+    }
+    .model-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--dot); }
+    .model-copy { min-width: 0; }
+    .model-copy b {
+      display: block;
+      overflow: hidden;
+      color: var(--ink);
+      font-size: 12.5px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .model-copy small { display: block; margin-top: 2px; color: var(--ink-3); font-size: 10px; }
+    .model-pct { font-family: var(--mono); font-size: 13px; font-weight: 750; }
+
+    .table-card { min-height: 390px; }
+    .table-scroll { overflow: auto; max-height: 460px; margin-top: 10px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 10px 15px; border-bottom: 1px solid var(--line-soft); text-align: left; }
+    th {
+      position: sticky;
+      z-index: 2;
+      top: 0;
+      color: var(--ink-3);
+      background: var(--surface-solid);
+      font-size: 10.5px;
+      font-weight: 650;
+    }
+    td { color: var(--ink-2); font-size: 11.5px; }
+    td b { color: var(--ink); font-family: var(--mono); font-weight: 650; }
+    .is-num { text-align: right; font-variant-numeric: tabular-nums; }
+    tbody tr:hover { background: var(--surface-soft); }
+
+    .footnote {
+      margin: 14px 2px 0;
+      color: var(--ink-3);
+      font-size: 11px;
+      line-height: 1.65;
+    }
+
+    dialog {
+      width: min(1080px, calc(100vw - 36px));
+      max-height: min(880px, calc(100vh - 46px));
+      padding: 0;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      color: var(--ink);
+      background: var(--surface-solid);
+      box-shadow: 0 34px 100px rgba(8, 22, 17, .32);
+    }
+    dialog::backdrop { background: rgba(16, 26, 22, .46); backdrop-filter: blur(5px); }
+    .dialog-shell {
+      display: flex;
+      flex-direction: column;
+      max-height: min(880px, calc(100vh - 46px));
+    }
+    .dialog-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 20px;
+      padding: 20px 22px 15px;
+      border-bottom: 1px solid var(--line);
+      background: linear-gradient(180deg, var(--surface-solid), var(--surface-raised));
+    }
+    .dialog-head h2 { margin: 0; font-size: 20px; letter-spacing: -.025em; }
+    .dialog-head p { margin: 5px 0 0; color: var(--ink-3); font-size: 11.5px; }
+    .dialog-close {
+      display: grid;
+      flex: none;
+      width: 36px;
+      height: 36px;
+      place-items: center;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--surface-solid);
+      cursor: pointer;
+      font-size: 20px;
+    }
+    .dialog-body { min-height: 0; padding: 17px 20px 20px; overflow: auto; }
+    .dialog-tools {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .local-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 15px;
+      margin-bottom: 14px;
+      padding: 12px 14px;
+      border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--line));
+      border-radius: 12px;
+      background: var(--accent-soft);
+    }
+    .local-banner b { display: block; font-size: 12.5px; }
+    .local-banner span { display: block; margin-top: 3px; color: var(--ink-2); font-size: 10.5px; }
+    .local-banner em { color: var(--accent-strong); font-family: var(--mono); font-size: 11px; font-style: normal; font-weight: 800; }
+
+    .rank-table { border: 1px solid var(--line); border-radius: 13px; overflow: hidden; }
+    .rank-head, .rank-row {
+      display: grid;
+      grid-template-columns: 58px minmax(0, 1fr) 130px 180px;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 13px;
+    }
+    .rank-head {
+      color: var(--ink-3);
+      background: var(--surface-soft);
+      font-size: 10px;
+      font-weight: 700;
+    }
+    .rank-row {
+      min-height: 62px;
+      border-top: 1px solid var(--line-soft);
+      background: var(--surface-solid);
+    }
+    .rank-row:hover { background: var(--surface-soft); }
+    .rank-number {
+      display: grid;
+      width: 29px;
+      height: 29px;
+      place-items: center;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      color: var(--ink-3);
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+    .rank-row:nth-child(2) .rank-number { color: var(--gold); border-color: color-mix(in srgb, var(--gold) 42%, var(--line)); }
+    .rank-person { min-width: 0; }
+    .rank-person b { display: block; font-size: 13px; }
+    .rank-person small { display: block; margin-top: 3px; overflow: hidden; color: var(--ink-3); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+    .rank-tag {
+      display: inline-flex;
+      width: max-content;
+      padding: 4px 7px;
+      border-radius: 999px;
+      color: var(--accent-strong);
+      background: var(--accent-soft);
+      font-size: 10px;
+      font-weight: 700;
+    }
+    .rank-score { text-align: right; font-family: var(--mono); font-weight: 700; }
+    .rank-score small { display: block; margin-top: 3px; color: var(--ink-3); font-family: var(--sans); font-size: 9.5px; font-weight: 500; }
+    .demo-tag { color: var(--warn); font-size: 10px; font-weight: 700; }
+
+    .source-summary {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 9px;
+      margin-bottom: 14px;
+    }
+    .source-summary div {
+      padding: 12px;
+      border: 1px solid var(--line-soft);
+      border-radius: 11px;
+      background: var(--surface-soft);
+    }
+    .source-summary span { display: block; color: var(--ink-3); font-size: 10.5px; }
+    .source-summary b { display: block; margin-top: 5px; font-family: var(--mono); font-size: 18px; }
+    .source-search {
+      min-height: 36px;
+      width: min(260px, 100%);
+      padding: 0 11px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      color: var(--ink);
+      background: var(--surface-solid);
+    }
+    .source-table { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+    .source-row {
+      display: grid;
+      grid-template-columns: 100px minmax(0, 1fr) minmax(130px, .8fr) 110px 100px;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      min-height: 60px;
+      padding: 9px 12px;
+      border: 0;
+      border-top: 1px solid var(--line-soft);
+      color: inherit;
+      background: var(--surface-solid);
+      text-align: left;
+      cursor: pointer;
+    }
+    .source-row:first-child { border-top: 0; }
+    .source-row:hover { background: var(--surface-soft); }
+    .source-row-head {
+      min-height: 34px;
+      color: var(--ink-3);
+      background: var(--surface-soft);
+      font-size: 9.5px;
+      font-weight: 700;
+      cursor: default;
+    }
+    .source-row[aria-expanded="true"] {
+      background: var(--accent-soft);
+    }
+    .source-sessions {
+      margin: 0 10px 9px;
+      overflow: hidden;
+      border: 1px solid var(--line-soft);
+      border-radius: 9px;
+      background: var(--surface-soft);
+    }
+    .source-sessions[hidden] { display: none; }
+    .source-session-head, .source-session-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) 100px 95px 70px;
+      gap: 10px;
+      align-items: center;
+      padding: 8px 10px;
+      border-top: 1px solid var(--line-soft);
+      color: var(--ink-2);
+      font-size: 9.5px;
+    }
+    .source-session-head {
+      border-top: 0;
+      color: var(--ink-3);
+      font-weight: 700;
+    }
+    .source-session-row > :nth-child(n+3) { font-family: var(--mono); }
+    .source-session-row .is-generating { color: var(--ok); font-family: var(--sans); font-weight: 700; }
+    .source-main b { display: block; font-size: 12px; }
+    .source-main small { display: block; margin-top: 3px; color: var(--ink-3); font-size: 9.5px; }
+    .source-model { overflow: hidden; color: var(--ink-2); font-family: var(--mono); font-size: 10.5px; text-overflow: ellipsis; white-space: nowrap; }
+    .source-speed { text-align: right; font-family: var(--mono); font-weight: 700; }
+    .source-state { color: var(--ok); font-size: 10px; font-weight: 700; text-align: right; }
+    .source-empty { padding: 28px; color: var(--ink-3); text-align: center; }
+
+    .command-dialog { width: min(580px, calc(100vw - 28px)); }
+    .command-input {
+      width: 100%;
+      min-height: 48px;
+      padding: 0 16px;
+      border: 0;
+      border-bottom: 1px solid var(--line);
+      outline: 0;
+      color: var(--ink);
+      background: transparent;
+      font-size: 15px;
+    }
+    .command-list { padding: 8px; }
+    .command-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      width: 100%;
+      min-height: 42px;
+      padding: 0 11px;
+      border: 0;
+      border-radius: 8px;
+      color: var(--ink-2);
+      background: transparent;
+      cursor: pointer;
+      text-align: left;
+    }
+    .command-item:hover, .command-item.is-active { background: var(--accent-soft); color: var(--ink); }
+    .command-item small { color: var(--ink-3); }
+
+    .title-level {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 15px;
+      border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--line));
+      border-radius: 13px;
+      background: var(--accent-soft);
+    }
+    .title-sigil {
+      display: grid;
+      width: 52px;
+      height: 52px;
+      place-items: center;
+      border-radius: 50%;
+      color: var(--accent-strong);
+      background: color-mix(in srgb, var(--surface-solid) 72%, transparent);
+      font-size: 27px;
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
+    }
+    .title-level span { display: block; color: var(--ink-3); font-size: 10.5px; }
+    .title-level b { display: block; margin-top: 3px; font-size: 21px; }
+    .title-level small { display: block; margin-top: 3px; color: var(--ink-2); font-size: 10.5px; }
+    .title-themes {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 9px;
+      margin-top: 16px;
+    }
+    .title-theme {
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      background: var(--surface-solid);
+      cursor: pointer;
+      text-align: left;
+    }
+    .title-theme:hover { background: var(--surface-soft); }
+    .title-theme[aria-pressed="true"] {
+      border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
+      background: var(--accent-soft);
+    }
+    .title-theme b { display: block; font-size: 12px; }
+    .title-theme small { display: block; margin-top: 4px; color: var(--ink-3); font-size: 10px; line-height: 1.4; }
+    .title-ladder { margin-top: 18px; }
+    .title-ladder-head { display: flex; justify-content: space-between; gap: 12px; }
+    .title-ladder-head b { font-size: 13px; }
+    .title-ladder-head span { color: var(--ink-3); font-size: 10px; }
+    .title-ladder-list {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 7px;
+      margin-top: 9px;
+    }
+    .title-ladder-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 9px;
+      border: 1px solid var(--line-soft);
+      border-radius: 8px;
+      color: var(--ink-3);
+      background: var(--surface-soft);
+      font-size: 10px;
+    }
+    .title-ladder-item b { color: var(--ink); font-family: var(--mono); font-size: 10px; }
+    .title-ladder-item.is-current { border-color: var(--accent); color: var(--accent-strong); }
+    .dialog-foot {
+      display: flex;
+      justify-content: flex-end;
+      gap: 9px;
+      padding: 12px 20px;
+      border-top: 1px solid var(--line);
+      background: var(--surface-raised);
+    }
+    .settings-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      padding: 15px 2px;
+      border-bottom: 1px solid var(--line-soft);
+    }
+    .settings-row:last-child { border-bottom: 0; }
+    .settings-row b { display: block; font-size: 12.5px; }
+    .settings-row small { display: block; margin-top: 4px; color: var(--ink-3); font-size: 10.5px; line-height: 1.45; }
+    .settings-state { color: var(--ink-3); font-size: 10.5px; }
+    .switch {
+      position: relative;
+      width: 40px;
+      height: 23px;
+      flex: none;
+      padding: 0;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--surface-soft);
+      cursor: pointer;
+    }
+    .switch i {
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: var(--ink-3);
+      transition: left .16s ease, background .16s ease;
+    }
+    .switch[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); }
+    .switch[aria-checked="true"] i { left: 20px; background: var(--accent); }
+    .toast.is-visible { opacity: 1; transform: translateY(0); }
+
+    .floating-tip {
+      position: fixed;
+      z-index: 90;
+      max-width: 260px;
+      padding: 8px 10px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      color: var(--ink);
+      background: var(--surface-solid);
+      box-shadow: var(--shadow-soft);
+      pointer-events: none;
+      font-size: 10.5px;
+      line-height: 1.45;
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity .12s ease, transform .12s ease;
+    }
+    .floating-tip.is-visible { opacity: 1; transform: translateY(0); }
+    .toast {
+      position: fixed;
+      z-index: 100;
+      right: 22px;
+      bottom: 22px;
+      max-width: min(360px, calc(100vw - 44px));
+      padding: 11px 14px;
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      color: var(--ink);
+      background: var(--surface-solid);
+      box-shadow: var(--shadow);
+      font-size: 12px;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: opacity .18s ease, transform .18s ease;
+      pointer-events: none;
+    }
+    .toast.is-visible { opacity: 1; transform: translateY(0); }
+
+    @keyframes orb-breathe {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.035); }
+    }
+    @keyframes orbit { to { transform: rotate(335deg); } }
+    @keyframes status-pulse {
+      0% { box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 45%, transparent); }
+      70% { box-shadow: 0 0 0 7px transparent; }
+      100% { box-shadow: 0 0 0 0 transparent; }
+    }
+    @keyframes bar-in {
+      from { transform: scaleY(0); opacity: .2; }
+      to { transform: scaleY(1); opacity: 1; }
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    @media (max-width: 1180px) {
+      .topbar { grid-template-columns: auto auto 1fr auto; gap: 12px; padding-inline: 16px; }
+      .nav-item { padding-inline: 8px; }
+      .nav-item span:last-child { display: none; }
+      .hero { grid-template-columns: 88px minmax(0, 1fr); }
+      .hero-facts { grid-column: 1 / -1; grid-template-columns: repeat(3, 1fr); padding: 16px 0 0; border-top: 1px solid color-mix(in srgb, var(--accent) 18%, var(--line)); border-left: 0; }
+      .dashboard { grid-template-columns: minmax(300px, .82fr) minmax(0, 1.35fr); }
+      .model-section { grid-template-columns: 150px minmax(0, 1fr); gap: 14px; }
+      .donut { width: 136px; height: 136px; }
+    }
+
+    @media (max-width: 900px) {
+      .page { width: min(100% - 28px, 760px); padding-top: 20px; }
+      .page-head { display: grid; }
+      .toolbar { justify-content: flex-start; max-width: none; }
+      .dashboard { grid-template-columns: 1fr; }
+      .content { order: -1; }
+      .heat-grid { grid-template-rows: repeat(7, 9px); }
+      .heat-cell { height: 9px; }
+      .model-section { grid-template-columns: 160px minmax(0, 1fr); }
+      .rank-head, .rank-row { grid-template-columns: 50px minmax(0, 1fr) 130px; }
+      .rank-head span:nth-child(3), .rank-row > :nth-child(3) { display: none; }
+      .source-row { grid-template-columns: 82px minmax(0, 1fr) 100px; }
+      .source-row > :nth-child(3), .source-row > :nth-child(5) { display: none; }
+    }
+
+    @media (max-width: 620px) {
+      .topbar { grid-template-columns: auto auto 1fr auto; min-height: 58px; padding-inline: 12px; }
+      .brand span:last-child { display: none; }
+      .main-nav { justify-content: flex-end; }
+      .nav-item:not(.is-active) { display: none; }
+      .page { width: calc(100% - 20px); padding-top: 16px; }
+      .toolbar { display: grid; grid-template-columns: 1fr; }
+      .control-group { justify-content: space-between; }
+      .toolbar > .button { width: 100%; }
+      .hero { grid-template-columns: 66px minmax(0, 1fr); gap: 14px; padding: 18px 16px; }
+      .orb { width: 64px; height: 64px; }
+      .hero-main { min-width: 0; overflow: hidden; }
+      .speed-row { gap: 6px; }
+      .live-speed { max-width: 100%; font-size: clamp(34px, 11vw, 42px); }
+      .speed-unit { font-size: 12px; }
+      .status-pill { flex-basis: max-content; }
+      .live-meta { font-size: 11px; }
+      .hero-facts { grid-template-columns: 1fr 1fr; gap: 12px; }
+      .hero-fact:last-child { grid-column: 1 / -1; }
+      .summary-grid { grid-template-columns: 1fr 1fr; }
+      .heat-wrap { padding-inline: 12px; }
+      .heat-grid { gap: 2px; grid-template-rows: repeat(7, 8px); }
+      .heat-cell { height: 8px; border-radius: 2px; }
+      .total-top { display: block; padding-inline: 16px; }
+      .snapshot-badge { margin-top: 10px; }
+      .model-section { grid-template-columns: 1fr; margin-inline: 16px; }
+      .model-list { width: 100%; }
+      .donut { width: 145px; height: 145px; }
+      .trend-head { padding-inline: 14px; }
+      .trend-chart { margin-inline: 14px; height: 170px; }
+      .dialog-head { padding: 16px; }
+      .dialog-body { padding: 14px; }
+      .source-summary { grid-template-columns: 1fr 1fr; }
+      .source-summary div:last-child { grid-column: 1 / -1; }
+      .rank-head, .rank-row { grid-template-columns: 42px minmax(0, 1fr) 105px; }
+      .rank-head span:last-child, .rank-row > :last-child { display: block; }
+      .rank-head span:nth-child(4), .rank-row > :nth-child(4) { display: none; }
+      .source-row { grid-template-columns: 70px minmax(0, 1fr); }
+      .source-row > :nth-child(4) { display: block; }
+      .source-row-head > :nth-child(4) { display: block; }
+      .title-themes, .title-ladder-list { grid-template-columns: 1fr 1fr; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
+        transition-duration: .01ms !important;
+      }
+    }
+
+    html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after {
+      animation-duration: .01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: .01ms !important;
+    }
+  </style>
+</head>
+<body>
+  <div class="window">
+    <header class="topbar">
+      <div class="traffic" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="brand"><span class="brand-mark">Q</span><span>Quota Keepalive</span></div>
+      <nav class="main-nav" aria-label="应用导航">
+        <button class="nav-item" data-nav="apps"><span class="nav-icon">▦</span><span>应用管理</span></button>
+        <button class="nav-item is-active" data-nav="speed"><span class="nav-icon">◔</span><span>速度和用量</span></button>
+        <button class="nav-item" data-nav="quota"><span class="nav-icon">▣</span><span>免费额度</span></button>
+        <button class="nav-item" data-nav="pet"><span class="nav-icon">◇</span><span>宠物设置</span></button>
+        <button class="nav-item" data-nav="logs"><span class="nav-icon">≡</span><span>日志</span></button>
+        <button class="nav-item" data-nav="settings"><span class="nav-icon">⚙</span><span>设置</span></button>
+      </nav>
+      <div class="top-tools">
+        <button class="icon-btn" id="searchButton" type="button" aria-label="打开快捷操作">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+        <button class="icon-btn" id="refreshButton" type="button" aria-label="刷新演示快照">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.34 5.66M20 5v6h-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="icon-btn" id="themeButton" type="button" aria-label="切换深浅主题">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="3.4" stroke="currentColor" stroke-width="1.8"/><path d="M12 2v2.1M12 19.9V22M2 12h2.1M19.9 12H22M4.93 4.93l1.5 1.5m11.14 11.14 1.5 1.5M19.07 4.93l-1.5 1.5M6.43 17.57l-1.5 1.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+        <button class="icon-btn" id="settingsButton" type="button" aria-label="打开页面设置">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-1.86 1.86-.06-.06A1.7 1.7 0 0 0 16 18.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V20h-2.6v-.1a1.7 1.7 0 0 0-1.1-1.55 1.7 1.7 0 0 0-1.88.34l-.06.06-1.86-1.86.06-.06A1.7 1.7 0 0 0 7.6 16a1.7 1.7 0 0 0-.6-1 1.7 1.7 0 0 0-1.1-.4H6v-2.6h.1a1.7 1.7 0 0 0 1.55-1.1 1.7 1.7 0 0 0-.34-1.88l-.06-.06L9.1 7.1l.06.06A1.7 1.7 0 0 0 11 7.5a1.7 1.7 0 0 0 1-.6 1.7 1.7 0 0 0 .4-1.1V6h2.6v.1a1.7 1.7 0 0 0 1.1 1.55 1.7 1.7 0 0 0 1.88-.34l.06-.06 1.86 1.86-.06.06A1.7 1.7 0 0 0 18.5 11c.1.4.3.75.6 1 .3.25.7.4 1.1.4h.1v2.6h-.1a1.7 1.7 0 0 0-.8 0Z" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="page">
+      <header class="page-head">
+        <div class="title-block">
+          <h1>速度和用量</h1>
+          <p>实时速度与历史用量分开计算。模型占比使用固定演示快照，不会随实时速度轮询重复刷新。</p>
+        </div>
+        <div class="toolbar" aria-label="页面控制">
+          <div class="control-group">
+            <span class="control-label">单位</span>
+            <div class="segment" id="unitSegment" role="group" aria-label="Token 单位">
+              <button type="button" data-unit="metric" aria-pressed="true">K/M/B</button>
+              <button type="button" data-unit="chinese" aria-pressed="false">千/万/亿</button>
+            </div>
+          </div>
+          <button class="button primary" id="rankButton" type="button">排行榜</button>
+          <button class="button" id="sourceButton" type="button">实时来源</button>
+        </div>
+      </header>
+
+      <section class="hero" aria-label="实时速度">
+        <button class="orb" id="titleButton" type="button" aria-label="更换速度称号" title="更换称号"></button>
+        <div class="hero-main">
+          <div class="speed-row">
+            <span class="live-speed" id="liveSpeed">362.08</span>
+            <span class="speed-unit">tok/s</span>
+            <span class="status-pill"><i></i><span id="liveStatus">Codex 正在生成</span></span>
+          </div>
+          <div class="live-meta">
+            <span>输入吞吐 <b id="inputRate">71,864.36</b> tok/s</span>
+            <span>总吞吐 <b id="totalRate">72,604.99</b> tok/s</span>
+            <span>今日峰值 <b id="todayPeak">888.14</b> tok/s</span>
+            <span>连续使用 <b id="streakDays">9</b> 天</span>
+          </div>
+          <div class="meter" role="meter" aria-label="实时输出速度占有效测量上限的比例" aria-valuemin="0" aria-valuemax="100" aria-valuenow="46">
+            <i id="liveMeter"></i>
+          </div>
+        </div>
+        <div class="hero-facts">
+          <div class="hero-fact"><span>周期总消耗</span><strong id="periodConsumption">4.67B</strong></div>
+          <div class="hero-fact"><span>免费额度抵扣</span><strong>—</strong></div>
+          <div class="hero-fact"><span>平均首字 TTFT</span><strong id="averageTtft">420 ms</strong></div>
+        </div>
+      </section>
+
+      <div class="dashboard">
+        <aside class="side" aria-label="用量摘要">
+          <section class="card" aria-label="用量概览">
+            <div class="card-head">
+              <div><h2>用量概览</h2><p id="summaryCaption">近 30 天 · 演示快照</p></div>
+            </div>
+            <div class="summary-grid">
+              <div class="summary-tile"><span>近 7 天</span><strong id="summary7d">4.05B</strong></div>
+              <div class="summary-tile"><span>近 30 天</span><strong id="summary30d">4.67B</strong></div>
+              <div class="summary-tile"><span>日均</span><strong id="summaryAverage">155.69M</strong></div>
+              <div class="summary-tile"><span>连续使用</span><strong id="summaryStreak">9 天</strong></div>
+            </div>
+            <div class="summary-models" id="summaryModels" role="list" aria-label="今日模型占比排名"></div>
+            <div class="summary-foot"><span id="summaryStart">开始 2026-10-30</span><span id="summaryActive">活跃 15 天</span></div>
+          </section>
+
+          <section class="card" aria-label="活跃热力图">
+            <div class="card-head"><div><h2>活跃热力图</h2><p>过去 26 周 · 北京时间</p></div><span class="demo-tag">点击查看每日明细</span></div>
+            <div class="heat-wrap">
+              <div class="heat-layout">
+                <div class="heat-weekdays" aria-hidden="true"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+                <div class="heat-grid" id="heatGrid" role="group" aria-label="过去 26 周每日 Token 消耗热力图"></div>
+              </div>
+              <div class="heat-legend" aria-hidden="true"><span>少</span><i data-level="0"></i><i data-level="1"></i><i data-level="2"></i><i data-level="3"></i><i data-level="4"></i><span>多</span></div>
+              <div class="heat-detail" id="heatDetail" aria-live="polite"></div>
+            </div>
+          </section>
+
+          <section class="card" aria-label="用量趋势">
+            <div class="trend-head">
+              <div><h2>用量趋势</h2><p id="trendCaption">近 30 天 · 按日聚合</p></div>
+              <div class="mini-segment" id="trendRange" role="group" aria-label="趋势范围">
+                <button type="button" data-trend="7d" aria-pressed="false">7 天</button>
+                <button type="button" data-trend="30d" aria-pressed="true">30 天</button>
+              </div>
+            </div>
+            <div class="trend-chart">
+              <div class="bar-chart" id="barChart" role="img" aria-label="Token 每日用量柱状图"></div>
+            </div>
+            <div class="trend-foot"><span id="trendStart">2026-11-09</span><span id="trendEnd">今天</span></div>
+          </section>
+        </aside>
+
+        <main class="content" aria-label="总量与模型占比">
+          <section class="card total-card" aria-label="Token 总量">
+            <div class="total-top">
+              <div>
+                <div class="segment su-range" id="periodSegment" role="group" aria-label="统计周期">
+                  <button type="button" data-period="7d" aria-pressed="false">7 天</button>
+                  <button type="button" data-period="30d" aria-pressed="true">30 天</button>
+                </div>
+                <div class="eyebrow">Token 总量</div>
+                <div class="total-value"><span id="totalValue">4.67B</span><span class="total-unit">Token</span></div>
+                <div class="total-sub">
+                  <span>精确值 <b id="totalExact">4,671,582,104</b></span>
+                  <span>输入 <b id="totalInput">4.63B</b></span>
+                  <span>输出 <b id="totalOutput">41.2M</b></span>
+                  <span><b id="totalSamples">8,607</b> 个样本</span>
+                  <span>日均 <b id="totalDailyAverage">155.72M</b></span>
+                </div>
+              </div>
+              <span class="snapshot-badge">模型占比已固定</span>
+            </div>
+
+            <div class="model-section" aria-label="今日模型占比">
+              <div class="donut" id="modelDonut"></div>
+              <div class="model-list" id="modelList" role="list"></div>
+            </div>
+          </section>
+
+          <section class="card table-card" aria-label="每日明细">
+            <div class="card-head">
+              <div><h2>每日明细</h2><p id="tableCaption">近 30 天 · 悬停柱体或热力图查看明细</p></div>
+              <span class="demo-tag">演示快照</span>
+            </div>
+            <div class="table-scroll">
+              <table>
+                <thead><tr><th>日期</th><th class="is-num">总量</th><th class="is-num">输入</th><th class="is-num">输出</th><th class="is-num">样本</th><th class="is-num">峰值</th></tr></thead>
+                <tbody id="dailyRows"></tbody>
+              </table>
+            </div>
+          </section>
+        </main>
+      </div>
+      <p class="footnote">这是单文件交互原型，数据用于展示状态和排版。实时速度会更新，模型占比与历史用量使用固定演示快照。</p>
+    </main>
+  </div>
+
+  <dialog id="rankDialog" aria-labelledby="rankDialogTitle">
+    <div class="dialog-shell">
+      <header class="dialog-head">
+        <div><h2 id="rankDialogTitle">TokenTracker · 排行榜原型</h2><p>可切换消耗榜 / 速率榜、时间范围和显示数量。榜单为演示数据。</p></div>
+        <button class="dialog-close" type="button" data-close="rankDialog" aria-label="关闭">×</button>
+      </header>
+      <div class="dialog-body">
+        <div class="dialog-tools">
+          <div class="segment" id="rankMetric" role="group" aria-label="榜单指标">
+            <button type="button" data-rank-metric="tokens" aria-pressed="true">Token 消耗</button>
+            <button type="button" data-rank-metric="speed" aria-pressed="false">Token 速率</button>
+          </div>
+          <div class="segment" id="rankPeriod" role="group" aria-label="榜单范围">
+            <button type="button" data-rank-period="day" aria-pressed="true">今日</button>
+            <button type="button" data-rank-period="7d" aria-pressed="false">7 天</button>
+            <button type="button" data-rank-period="30d" aria-pressed="false">30 天</button>
+          </div>
+          <div class="segment" id="rankScope" role="group" aria-label="榜单数量">
+            <button type="button" data-rank-scope="all" aria-pressed="true">全部</button>
+            <button type="button" data-rank-scope="top5" aria-pressed="false">前 5 名</button>
+          </div>
+        </div>
+        <div class="local-banner"><div><b>原型演示榜单</b><span>参与者、标签和数值为固定样例，用于检查排版和交互。</span></div><em>DEMO</em></div>
+        <div class="rank-table" id="rankTable" role="table" aria-label="Token 排行榜"></div>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="sourceDialog" aria-labelledby="sourceDialogTitle">
+    <div class="dialog-shell">
+      <header class="dialog-head">
+        <div><h2 id="sourceDialogTitle">实时来源与最近调用</h2><p>筛选真实页面所需的状态；原型数据不包含提示词、响应正文或凭据。</p></div>
+        <button class="dialog-close" type="button" data-close="sourceDialog" aria-label="关闭">×</button>
+      </header>
+      <div class="dialog-body">
+        <div class="source-summary" id="sourceSummary"></div>
+        <div class="dialog-tools">
+          <div class="segment" id="sourceFilter" role="group" aria-label="来源筛选">
+            <button type="button" data-source-filter="all" aria-pressed="true">全部</button>
+            <button type="button" data-source-filter="generating" aria-pressed="false">生成中</button>
+            <button type="button" data-source-filter="active" aria-pressed="false">今日有用量</button>
+          </div>
+          <input class="source-search" id="sourceSearch" type="search" placeholder="搜索工具或模型" aria-label="搜索实时来源">
+        </div>
+        <div class="source-table" id="sourceTable"></div>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="titleDialog" aria-labelledby="titleDialogTitle">
+    <div class="dialog-shell">
+      <header class="dialog-head">
+        <div><h2 id="titleDialogTitle">选择速度称号</h2><p>称号随实时速度升级；主题选择会保存在本机。</p></div>
+        <button class="dialog-close" type="button" data-close="titleDialog" aria-label="关闭">×</button>
+      </header>
+      <div class="dialog-body">
+        <div class="title-level">
+          <span class="title-sigil" aria-hidden="true">◎</span>
+          <div><span>当前称号</span><b id="titleCurrent">狂飙</b><small>交通工具 · 第 9 级 · 362 tok/s</small></div>
+        </div>
+        <div class="title-themes" id="titleThemes" role="list" aria-label="称号主题"></div>
+        <div class="title-ladder">
+          <div class="title-ladder-head"><b>速度等级</b><span>阈值随红线缩放</span></div>
+          <div class="title-ladder-list" id="titleLadder"></div>
+        </div>
+      </div>
+      <footer class="dialog-foot"><button class="button" type="button" data-close="titleDialog">取消</button><button class="button primary" id="titleSave" type="button">保存称号</button></footer>
+    </div>
+  </dialog>
+
+  <dialog id="settingsDialog" aria-labelledby="settingsDialogTitle">
+    <div class="dialog-shell">
+      <header class="dialog-head">
+        <div><h2 id="settingsDialogTitle">页面设置</h2><p>只影响这份交互原型。</p></div>
+        <button class="dialog-close" type="button" data-close="settingsDialog" aria-label="关闭">×</button>
+      </header>
+      <div class="dialog-body">
+        <div class="settings-row"><div><b>外观</b><small>切换浅色与深色主题</small></div><div class="segment" id="themeSegment"><button type="button" data-theme-choice="light" aria-pressed="true">浅色</button><button type="button" data-theme-choice="dark" aria-pressed="false">深色</button></div></div>
+        <div class="settings-row"><div><b>减少动效</b><small>关闭球体、数字与柱状图动画</small></div><button class="switch" id="motionSwitch" type="button" role="switch" aria-checked="false"><i></i></button></div>
+        <div class="settings-row"><div><b>固定模型占比</b><small>模型占比只使用演示快照，不随实时速度变化</small></div><span class="settings-state">已开启</span></div>
+        <div class="settings-row"><div><b>数据范围</b><small>当前原型覆盖本机速度页，不发起真实网络请求</small></div><span class="settings-state">本地演示</span></div>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="command-dialog" id="commandDialog" aria-labelledby="commandTitle">
+    <div class="dialog-shell">
+      <header class="dialog-head"><div><h2 id="commandTitle">快捷操作</h2><p>搜索并执行当前页面的操作</p></div><button class="dialog-close" type="button" data-close="commandDialog" aria-label="关闭">×</button></header>
+      <input class="command-input" id="commandInput" placeholder="搜索：单位、7 天、排行榜、主题…" autocomplete="off">
+      <div class="command-list" id="commandList" role="listbox" aria-label="快捷操作列表"></div>
+    </div>
+  </dialog>
+
+  <div class="floating-tip" id="floatingTip" role="tooltip"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const DAY_END = "2026-12-08";
+      const state = {
+        unit: "metric",
+        period: "30d",
+        trendRange: "30d",
+        rankMetric: "tokens",
+        rankPeriod: "day",
+        rankScope: "all",
+        sourceFilter: "all",
+        sourceQuery: "",
+        selectedHeat: "",
+        liveIndex: 0,
+        titleTheme: "vehicles",
+        titleName: "狂飙",
+        reduceMotion: false,
+      };
+
+      const titleThemes = [
+        { id: "vehicles", label: "交通工具", note: "从步行到高超音速，按实时输出速度晋级。" },
+        { id: "animals", label: "动物世界", note: "速度越高，伙伴从慢行逐步进入冲刺。" },
+        { id: "space", label: "星际航行", note: "用卫星、火箭与深空飞船表示速度层级。" },
+        { id: "nature", label: "自然元素", note: "从微风到风暴，用自然现象表现速率。" },
+        { id: "sports", label: "竞技项目", note: "从散步到竞速，对应不同的速度门槛。" },
+        { id: "music", label: "音乐节奏", note: "以节拍和速度术语表达实时输出。" },
+      ];
+
+      const titleNames = {
+        vehicles: ["待机", "步行", "自行车", "电助力", "摩托车", "汽车", "跑车", "赛车", "高铁", "客机", "战斗机", "磁悬浮", "高超音速"],
+        animals: ["休眠", "蜗牛", "乌龟", "兔子", "猎豹", "游隼", "雨燕", "旗鱼", "羚羊", "灰狗", "海豚", "蜂鸟", "音速鸟"],
+        space: ["待命", "探空气球", "探空火箭", "卫星", "空间站", "登月舱", "运载火箭", "星际飞船", "深空探测器", "曲率飞船", "虫洞穿梭", "星舰", "光速"],
+        nature: ["静风", "轻风", "微风", "和风", "清风", "强风", "疾风", "烈风", "暴风", "飓风", "龙卷风", "雷暴", "极光"],
+        sports: ["热身", "散步", "慢跑", "快走", "骑行", "短跑", "接力", "跨栏", "冲刺", "竞速", "冠军赛", "世界纪录", "极限突破"],
+        music: ["休止", "柔板", "行板", "中板", "快板", "急板", "最急板", "律动", "节奏冲刺", "高速节拍", "音浪", "极速混音", "超频"],
+      };
+
+      const titleThresholds = [0, 2, 5, 10, 20, 35, 55, 85, 130, 200, 320, 520, 800];
+
+      const liveSamples = [
+        { output: 362.08, input: 71864.36, total: 72604.99, peak: 888.14, status: "Codex 正在生成" },
+        { output: 344.71, input: 68812.14, total: 69156.85, peak: 888.14, status: "Codex 正在生成" },
+        { output: 378.52, input: 73122.84, total: 73501.36, peak: 888.14, status: "Codex 正在生成" },
+        { output: 351.36, input: 70516.22, total: 70867.58, peak: 888.14, status: "Codex 正在生成" },
+      ];
+
+      const modelRows = [
+        { name: "group/deepseek", note: "Codex · 本机会话", pct: 26.8, tokens: 1251850000, color: "var(--star-1)" },
+        { name: "deepseek-2/deepseek-v4-flash", note: "DeepSeek Harness", pct: 24.1, tokens: 1125850000, color: "var(--star-2)" },
+        { name: "deepseek-v4-flash", note: "Codex · 本机会话", pct: 20.2, tokens: 943660000, color: "var(--star-3)" },
+        { name: "gpt-5.2-codex", note: "OpenAI · 本机会话", pct: 28.9, tokens: 1350522104, color: "var(--star-4)" },
+      ];
+
+      const sources = [
+        {
+          time: "15:29:10", tool: "Codex", source: "OpenAI", model: "gpt-5.2-codex",
+          input: 71864, output: 362, speed: 362.08, state: "正在生成", generating: true, active: true,
+          sessions: [
+            ["quota-keepalive-agent", "gpt-5.2-codex", 362.08, 71864, 1350522104, "正在生成"],
+            ["qka-ui-prototype", "gpt-5.2-codex", 148.24, 23810, 580124220, "最近活跃"],
+          ],
+        },
+        {
+          time: "15:28:42", tool: "Codex", source: "公司中转", model: "group/deepseek",
+          input: 68412, output: 344, speed: 344.71, state: "正在生成", generating: true, active: true,
+          sessions: [["quota-keepalive-agent", "group/deepseek", 344.71, 68412, 1251850000, "正在生成"]],
+        },
+        {
+          time: "15:27:58", tool: "DSH", source: "DeepSeek Harness", model: "deepseek-2/deepseek-v4-flash",
+          input: 62380, output: 301, speed: 301.44, state: "最近活跃", generating: false, active: true,
+          sessions: [["design-review", "deepseek-2/deepseek-v4-flash", 301.44, 62380, 1125850000, "最近活跃"]],
+        },
+        {
+          time: "15:24:13", tool: "DSH", source: "DeepSeek Harness", model: "deepseek-v4-flash",
+          input: 54820, output: 278, speed: 278.06, state: "最近活跃", generating: false, active: true,
+          sessions: [["ui-refactor", "deepseek-v4-flash", 278.06, 54820, 943660000, "最近活跃"]],
+        },
+        {
+          time: "14:51:08", tool: "Codex", source: "OpenAI", model: "gpt-5.2-codex",
+          input: 49210, output: 250, speed: 250.21, state: "已空闲", generating: false, active: false,
+          sessions: [["prototype-cleanup", "gpt-5.2-codex", 250.21, 49210, 312820000, "已空闲"]],
+        },
+      ];
+
+      const rankPeople = [
+        ["Kestrel", "高速达人", "今日 218 次调用 · 缓存命中 46%"],
+        ["林深", "满额先锋", "今日 164 次调用 · 额度覆盖广"],
+        ["Echo_Dev", "缓存大师", "今日 142 次调用 · 缓存命中 39%"],
+        ["DeepDive", "稳定输出", "今日 126 次调用 · 连续活跃"],
+        ["NorthWind", "持续领跑", "今日 112 次调用 · 多端同步"],
+        ["CloudPulse", "效率先锋", "今日 98 次调用 · 低抖动"],
+        ["Momo_AI", "高速达人", "今日 91 次调用 · 稳定流式"],
+        ["NekoOps", "全勤记录", "今日 87 次调用 · 全平台聚合"],
+        ["Zed_Runner", "额度专家", "今日 82 次调用 · 连续 19 天"],
+        ["PixelFox", "荣耀前十", "今日 76 次调用 · 多端同步"],
+      ];
+
+      const $ = (selector, root = document) => root.querySelector(selector);
+      const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+      const fmt = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
+      const money = new Intl.NumberFormat("zh-CN", { style: "currency", currency: "CNY", maximumFractionDigits: 1 });
+
+      function addDays(day, amount) {
+        const date = new Date(day + "T00:00:00Z");
+        date.setUTCDate(date.getUTCDate() + amount);
+        return date.toISOString().slice(0, 10);
+      }
+
+      function shortDate(day) {
+        const parts = day.split("-");
+        return parts[1] + "/" + parts[2];
+      }
+
+      function formatToken(value) {
+        const amount = Math.max(0, Number(value) || 0);
+        if (state.unit === "chinese") {
+          if (amount >= 100000000) return fmt.format(amount / 100000000) + "亿";
+          if (amount >= 10000) return fmt.format(amount / 10000) + "万";
+          if (amount >= 1000) return fmt.format(amount / 1000) + "千";
+          return fmt.format(amount);
+        }
+        if (amount >= 1000000000) return fmt.format(amount / 1000000000) + "B";
+        if (amount >= 1000000) return fmt.format(amount / 1000000) + "M";
+        if (amount >= 1000) return fmt.format(amount / 1000) + "K";
+        return fmt.format(amount);
+      }
+
+      function formatRate(value) {
+        return fmt.format(Math.max(0, Number(value) || 0));
+      }
+
+      function createHistory() {
+        const base = [
+          15, 18, 11, 22, 26, 19, 31, 34, 20, 17, 28, 39, 44, 36, 29, 41, 48, 52, 45, 57, 63, 72, 96,
+          110, 135, 155, 1180, 345, 296, 1320,
+        ];
+        return base.map((millions, index) => {
+          const day = addDays(DAY_END, index - 29);
+          const tokens = Math.round(millions * 1000000 + Math.max(0, 19 - index) * 430000);
+          const output = Math.round(tokens * (0.006 + (index % 5) * 0.0007));
+          const samples = Math.max(3, Math.round(18 + index * 1.6 + (index % 4) * 5));
+          const peak = 65 + (index % 9) * 19 + (millions > 500 ? 610 : millions > 100 ? 160 : 20);
+          return {
+            day,
+            tokens,
+            input: tokens - output,
+            output,
+            samples,
+            peak: Math.min(999, Math.round(peak * 100) / 100),
+            generationMs: Math.round(output * 1000 / Math.max(35, peak * 0.56)),
+          };
+        });
+      }
+
+      const history = createHistory();
+      const historyByDay = new Map(history.map((item) => [item.day, item]));
+
+      function periodDays(period) {
+        return period === "day" ? 1 : period === "7d" ? 7 : period === "30d" ? 30 : history.length;
+      }
+
+      function periodItems(period) {
+        return history.slice(-periodDays(period));
+      }
+
+      function summarize(period) {
+        const items = periodItems(period);
+        const tokens = items.reduce((sum, item) => sum + item.tokens, 0);
+        const output = items.reduce((sum, item) => sum + item.output, 0);
+        const samples = items.reduce((sum, item) => sum + item.samples, 0);
+        const peak = Math.max(...items.map((item) => item.peak), 0);
+        return { items, tokens, input: tokens - output, output, samples, peak };
+      }
+
+      function showToast(message) {
+        const node = $("#toast");
+        node.textContent = message;
+        node.classList.add("is-visible");
+        clearTimeout(showToast.timer);
+        showToast.timer = setTimeout(() => node.classList.remove("is-visible"), 2200);
+      }
+
+      function showTip(html, x, y) {
+        const node = $("#floatingTip");
+        node.innerHTML = html;
+        node.classList.add("is-visible");
+        const width = Math.min(260, window.innerWidth - 24);
+        node.style.width = width + "px";
+        node.style.left = Math.max(12, Math.min(window.innerWidth - width - 12, x + 14)) + "px";
+        node.style.top = Math.max(12, Math.min(window.innerHeight - 90, y + 14)) + "px";
+      }
+
+      function hideTip() {
+        $("#floatingTip").classList.remove("is-visible");
+      }
+
+      function currentTitleIndex(speed = 362.08) {
+        let index = 0;
+        titleThresholds.forEach((threshold, thresholdIndex) => {
+          if (speed >= threshold) index = thresholdIndex;
+        });
+        return index;
+      }
+
+      function titleNameFor(theme = state.titleTheme, speed = 362.08) {
+        return (titleNames[theme] || titleNames.vehicles)[currentTitleIndex(speed)];
+      }
+
+      function setPressed(container, active) {
+        $$("button", container).forEach((button) => button.setAttribute("aria-pressed", String(button === active)));
+      }
+
+      function renderSummary() {
+        const month = summarize("30d");
+        const week = summarize("7d");
+        const current = summarize(state.period);
+        const activeDays = month.items.filter((item) => item.tokens > 0).length;
+        $("#summary7d").textContent = formatToken(week.tokens);
+        $("#summary30d").textContent = formatToken(month.tokens);
+        $("#summaryAverage").textContent = formatToken(month.tokens / 30);
+        $("#summaryStreak").textContent = "9 天";
+        $("#summaryCaption").textContent = "演示快照 · 今日模型占比已固定";
+        $("#summaryStart").textContent = "开始 " + (history.find((item) => item.tokens > 0)?.day || "—");
+        $("#summaryActive").textContent = "活跃 " + activeDays + " 天";
+        $("#periodConsumption").textContent = formatToken(current.tokens);
+        $("#averageTtft").textContent = "420 ms";
+      }
+
+      function periodLabel(period) {
+        return { day: "今日", "7d": "近 7 天", "30d": "近 30 天", all: "全部历史" }[period] || "近 30 天";
+      }
+
+      function renderTotal() {
+        const current = summarize(state.period);
+        $("#totalValue").textContent = formatToken(current.tokens);
+        $("#totalExact").textContent = fmt.format(current.tokens);
+        $("#totalInput").textContent = formatToken(current.input);
+        $("#totalOutput").textContent = formatToken(current.output);
+        $("#totalSamples").textContent = fmt.format(current.samples);
+        $("#totalDailyAverage").textContent = formatToken(current.tokens / Math.max(1, current.items.length));
+        renderDailyTable(current.items);
+      }
+
+      function renderDailyTable(items) {
+        $("#dailyRows").innerHTML = items.slice().reverse().map((item) => `
+          <tr>
+            <td>${item.day}</td>
+            <td class="is-num"><b>${formatToken(item.tokens)}</b></td>
+            <td class="is-num">${formatToken(item.input)}</td>
+            <td class="is-num">${formatToken(item.output)}</td>
+            <td class="is-num">${fmt.format(item.samples)}</td>
+            <td class="is-num">${formatRate(item.peak)} tok/s</td>
+          </tr>
+        `).join("");
+        $("#tableCaption").textContent = periodLabel(state.period) + " · 悬停柱体或热力图查看明细";
+      }
+
+      function renderModels() {
+        const circumference = 2 * Math.PI * 61;
+        let offset = 0;
+        const arcs = modelRows.map((item) => {
+          const dash = item.pct / 100 * circumference;
+          const markup = `<circle cx="80" cy="80" r="61" fill="none" stroke="${item.color}"
+            stroke-width="16" stroke-linecap="round" stroke-dasharray="${Math.max(2, dash - 4).toFixed(2)} ${circumference.toFixed(2)}"
+            stroke-dashoffset="${(-offset).toFixed(2)}" data-model="${item.name}"></circle>`;
+          offset += dash;
+          return markup;
+        }).join("");
+        $("#modelDonut").innerHTML = `
+          <svg viewBox="0 0 160 160" role="img" aria-label="今日模型占比饼图">
+            <circle cx="80" cy="80" r="61" fill="none" stroke="var(--line-soft)" stroke-width="16"></circle>
+            ${arcs}
+          </svg>
+          <div class="donut-center"><b>今日</b><span>模型占比</span></div>`;
+        $("#modelList").innerHTML = modelRows.map((item) => `
+          <button class="model-row" type="button" role="listitem" data-model="${item.name}" style="--dot:${item.color}">
+            <i class="model-dot"></i>
+            <span class="model-copy"><b>${item.name}</b><small>${item.note} · ${formatToken(item.tokens)}</small></span>
+            <span class="model-pct">${item.pct}%</span>
+          </button>`).join("");
+        $("#summaryModels").innerHTML = modelRows.slice(0, 3).map((item, index) => `
+          <button class="su-model-rank" type="button" data-provider="${item.name}" style="--dot:${item.color}">
+            <i>${index + 1}</i><span>${item.name}</span><b>${item.pct}%</b>
+          </button>`).join("");
+        $$(".model-row").forEach((row) => {
+          row.addEventListener("mouseenter", () => highlightModel(row.dataset.model));
+          row.addEventListener("focus", () => highlightModel(row.dataset.model));
+          row.addEventListener("mouseleave", () => highlightModel(""));
+          row.addEventListener("blur", () => highlightModel(""));
+          row.addEventListener("click", () => showToast(row.dataset.model + " · 今日占比 " + modelRows.find((item) => item.name === row.dataset.model).pct + "%"));
+        });
+        $$("#summaryModels .su-model-rank").forEach((row) => {
+          row.addEventListener("mouseenter", () => highlightModel(row.dataset.provider));
+          row.addEventListener("focus", () => highlightModel(row.dataset.provider));
+          row.addEventListener("mouseleave", () => highlightModel(""));
+          row.addEventListener("blur", () => highlightModel(""));
+          row.addEventListener("click", () => showToast(row.dataset.provider + " · 今日模型占比"));
+        });
+      }
+
+      function highlightModel(name) {
+        $$("#modelDonut circle[data-model]").forEach((arc) => {
+          const active = arc.dataset.model === name;
+          arc.setAttribute("stroke-width", active ? "20" : "16");
+          arc.style.opacity = name && !active ? ".36" : "1";
+        });
+        $$(".model-row, .su-model-rank").forEach((row) => {
+          const rowName = row.dataset.model || row.dataset.provider;
+          row.classList.toggle("is-active", rowName === name);
+        });
+      }
+
+      function heatLevel(tokens, max) {
+        if (!tokens) return 0;
+        const ratio = tokens / Math.max(1, max);
+        return ratio > .72 ? 4 : ratio > .38 ? 3 : ratio > .13 ? 2 : 1;
+      }
+
+      function renderHeatmap() {
+        const today = new Date(DAY_END + "T00:00:00Z");
+        const daysSinceMonday = (today.getUTCDay() + 6) % 7;
+        const currentWeekStart = addDays(DAY_END, -daysSinceMonday);
+        const start = addDays(currentWeekStart, -25 * 7);
+        const max = Math.max(...history.map((item) => item.tokens), 1);
+        const cells = [];
+        let lastAvailable = null;
+        for (let week = 0; week < 26; week += 1) {
+          for (let weekday = 0; weekday < 7; weekday += 1) {
+            const day = addDays(start, week * 7 + weekday);
+            const item = historyByDay.get(day) || { day, tokens: 0, input: 0, output: 0, samples: 0, peak: 0 };
+            const future = day > DAY_END;
+            const level = heatLevel(item.tokens, max);
+            cells.push(`<button class="heat-cell" type="button" data-day="${day}" data-level="${level}"
+              ${future ? "disabled" : ""} aria-label="${day}，${future ? "未来日期" : "消耗 " + formatToken(item.tokens)}"></button>`);
+            if (!future && item.tokens) lastAvailable = item;
+          }
+        }
+        $("#heatGrid").innerHTML = cells.join("");
+        $$(".heat-cell").forEach((cell) => {
+          if (cell.disabled) return;
+          const item = historyByDay.get(cell.dataset.day) || { day: cell.dataset.day, tokens: 0, input: 0, output: 0, samples: 0, peak: 0 };
+          cell.addEventListener("mouseenter", (event) => {
+            renderHeatDetail(item, true);
+            showTip(`<b>${item.day}</b><br>总量 ${formatToken(item.tokens)}<br>输入 / 输出 ${formatToken(item.input)} / ${formatToken(item.output)}<br>${item.samples} 个样本 · 峰值 ${formatRate(item.peak)} tok/s`, event.clientX, event.clientY);
+          });
+          cell.addEventListener("mousemove", (event) => showTip(`<b>${item.day}</b><br>总量 ${formatToken(item.tokens)}<br>输入 / 输出 ${formatToken(item.input)} / ${formatToken(item.output)}<br>${item.samples} 个样本 · 峰值 ${formatRate(item.peak)} tok/s`, event.clientX, event.clientY));
+          cell.addEventListener("mouseleave", hideTip);
+          cell.addEventListener("focus", () => renderHeatDetail(item, true));
+          cell.addEventListener("click", () => {
+            $$(".heat-cell.is-selected").forEach((node) => node.classList.remove("is-selected"));
+            cell.classList.add("is-selected");
+            state.selectedHeat = item.day;
+            renderHeatDetail(item);
+          });
+        });
+        const initial = summarize(state.period).items
+          .slice()
+          .reverse()
+          .find((item) => item.tokens > 0) || lastAvailable || history[history.length - 1];
+        state.selectedHeat = initial.day;
+        const initialCell = $(`.heat-cell[data-day="${initial.day}"]`);
+        if (initialCell) initialCell.classList.add("is-selected");
+        renderHeatDetail(initial);
+      }
+
+      function renderHeatDetail(item, preview = false) {
+        $("#heatDetail").innerHTML = `<strong>${preview ? "预览 · " : ""}${item.day}</strong>
+          <div><span>总消耗 <b>${formatToken(item.tokens)}</b></span>
+          <span>输入 / 输出 <b>${formatToken(item.input)} / ${formatToken(item.output)}</b></span>
+          <span>${item.samples} 次样本 · 峰值 <b>${formatRate(item.peak)} tok/s</b></span></div>`;
+      }
+
+      function renderTrend() {
+        const count = state.trendRange === "7d" ? 7 : 30;
+        const items = history.slice(-count);
+        const max = Math.max(...items.map((item) => item.tokens), 1);
+        $("#barChart").innerHTML = items.map((item, index) => {
+          const height = Math.max(2, item.tokens / max * 100);
+          return `<button class="bar-item${item.tokens === max ? " is-peak" : ""}" type="button"
+            data-index="${index}" style="--bar-height:${height.toFixed(2)}%;--bar-order:${index}"
+            aria-label="${item.day}，${formatToken(item.tokens)}"><i></i></button>`;
+        }).join("");
+        $$(".bar-item").forEach((bar) => {
+          const item = items[Number(bar.dataset.index)];
+          const html = `<b>${item.day}</b><br>总量 ${formatToken(item.tokens)}<br>输入 / 输出 ${formatToken(item.input)} / ${formatToken(item.output)}<br>峰值 ${formatRate(item.peak)} tok/s`;
+          bar.addEventListener("mouseenter", (event) => showTip(html, event.clientX, event.clientY));
+          bar.addEventListener("mousemove", (event) => showTip(html, event.clientX, event.clientY));
+          bar.addEventListener("mouseleave", hideTip);
+          bar.addEventListener("focus", () => showToast(item.day + " · " + formatToken(item.tokens)));
+          bar.addEventListener("click", () => {
+            renderHeatDetail(item);
+            showToast(item.day + " · " + formatToken(item.tokens));
+          });
+        });
+        $("#trendCaption").textContent = "近 " + count + " 天 · 按日聚合";
+        $("#trendStart").textContent = items[0].day;
+        $("#trendEnd").textContent = "今天";
+      }
+
+      function renderTitleDialog() {
+        const index = currentTitleIndex();
+        const title = titleNameFor();
+        $("#titleCurrent").textContent = title;
+        $("#titleCurrent").nextElementSibling.textContent =
+          (titleThemes.find((item) => item.id === state.titleTheme)?.label || "交通工具") +
+          " · 第 " + (index + 1) + " 级 · 362 tok/s";
+        $("#titleThemes").innerHTML = titleThemes.map((item) => `
+          <button class="title-theme" type="button" role="listitem" data-title-theme="${item.id}"
+            aria-pressed="${String(item.id === state.titleTheme)}">
+            <b>${item.label}</b><small>${item.note}</small>
+          </button>`).join("");
+        $("#titleLadder").innerHTML = titleThresholds.map((threshold, ladderIndex) => {
+          const names = titleNames[state.titleTheme] || titleNames.vehicles;
+          return `<div class="title-ladder-item${ladderIndex === index ? " is-current" : ""}">
+            <b>${String(ladderIndex + 1).padStart(2, "0")}</b><span>${names[ladderIndex]} · ${threshold} tok/s</span>
+          </div>`;
+        }).join("");
+        $$("#titleThemes [data-title-theme]").forEach((button) => {
+          button.addEventListener("click", () => {
+            state.titleTheme = button.dataset.titleTheme;
+            renderTitleDialog();
+          });
+        });
+      }
+
+      function openTitleDialog() {
+        renderTitleDialog();
+        openDialog("titleDialog");
+      }
+
+      function saveTitle() {
+        state.titleName = titleNameFor();
+        $("#titleButton").title = state.titleName + " · " +
+          (titleThemes.find((item) => item.id === state.titleTheme)?.label || "交通工具") + " · 点击更换";
+        closeDialog("titleDialog");
+        showToast("已切换称号：" + state.titleName);
+      }
+
+      function renderSettings() {
+        const dark = document.documentElement.dataset.theme === "dark";
+        setPressed($("#themeSegment"), $(`#themeSegment [data-theme-choice="${dark ? "dark" : "light"}"]`));
+        $("#motionSwitch").setAttribute("aria-checked", String(state.reduceMotion));
+        document.documentElement.classList.toggle("reduce-motion", state.reduceMotion);
+      }
+
+      function renderStatic() {
+        renderSummary();
+        renderTotal();
+        renderModels();
+        renderTrend();
+      }
+
+      function updateLive(animate = true) {
+        const sample = liveSamples[state.liveIndex % liveSamples.length];
+        state.liveIndex += 1;
+        animateRate(sample.output, animate);
+        $("#inputRate").textContent = fmt.format(sample.input);
+        $("#totalRate").textContent = fmt.format(sample.total);
+        $("#todayPeak").textContent = fmt.format(sample.peak);
+        $("#liveStatus").textContent = sample.status;
+        const meter = Math.max(0, Math.min(100, sample.output / 1000 * 100));
+        $("#liveMeter").style.width = meter.toFixed(1) + "%";
+        $("#liveMeter").parentElement.setAttribute("aria-valuenow", meter.toFixed(0));
+      }
+
+      function animateRate(target, animate) {
+        const node = $("#liveSpeed");
+        if (!animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          node.textContent = fmt.format(target);
+          return;
+        }
+        const start = Number(String(node.textContent).replace(/,/g, "")) || 0;
+        const startTime = performance.now();
+        const duration = 480;
+        function frame(now) {
+          const progress = Math.min(1, (now - startTime) / duration);
+          const eased = 1 - Math.pow(1 - progress, 3);
+          node.textContent = fmt.format(start + (target - start) * eased);
+          if (progress < 1) requestAnimationFrame(frame);
+        }
+        requestAnimationFrame(frame);
+      }
+
+      function renderRank() {
+        const multiplier = state.rankPeriod === "day" ? 1 : state.rankPeriod === "7d" ? 6.8 : 27.4;
+        const rows = rankPeople.map(([name, tag, note], index) => {
+          const tokenValue = (780 - index * 47) * 1000000 * multiplier;
+          const speedValue = Math.max(70, 460 - index * 37);
+          return {
+            name,
+            tag,
+            note,
+            value: state.rankMetric === "tokens" ? formatToken(tokenValue) : formatRate(speedValue) + " tok/s",
+            detail: state.rankMetric === "tokens" ? "Token 消耗 · " + periodLabel(state.rankPeriod) : "有效输出速度 · " + periodLabel(state.rankPeriod),
+          };
+        });
+        const shown = state.rankScope === "top5" ? rows.slice(0, 5) : rows;
+        $("#rankTable").innerHTML = `
+          <div class="rank-head" role="row"><span role="columnheader">名次</span><span role="columnheader">参与者</span><span role="columnheader">标签</span><span class="is-num" role="columnheader">成绩</span></div>
+          ${shown.map((row, index) => `<div class="rank-row" role="row">
+            <span class="rank-number" role="cell">${index + 1}</span>
+            <span class="rank-person" role="cell"><b>${row.name}</b><small>${row.note}</small></span>
+            <span role="cell"><em class="rank-tag">${row.tag}</em></span>
+            <span class="rank-score" role="cell">${row.value}<small>${row.detail}</small></span>
+          </div>`).join("")}`;
+      }
+
+      function renderSources() {
+        const generating = sources.filter((item) => item.generating).length;
+        const active = sources.filter((item) => item.active).length;
+        $("#sourceSummary").innerHTML = `<div><span>活跃工具</span><b>${sources.length} 个来源</b></div>
+          <div><span>正在生成</span><b>${generating} 个会话</b></div><div><span>今日有用量</span><b>${active} 个来源</b></div>`;
+        const query = state.sourceQuery.trim().toLowerCase();
+        const rows = sources.filter((item) => {
+          if (state.sourceFilter === "generating" && !item.generating) return false;
+          if (state.sourceFilter === "active" && !item.active) return false;
+          return !query || (item.tool + " " + item.source + " " + item.model).toLowerCase().includes(query);
+        });
+        $("#sourceTable").innerHTML = `
+          <div class="source-row source-row-head" role="row"><span>时间</span><span>工具 / 供应商</span><span>模型</span><span class="is-num">输出速度</span><span class="is-num">状态</span></div>
+          ${rows.length ? rows.map((item, index) => `<button class="source-row" type="button" data-source="${item.model}" data-source-index="${sources.indexOf(item)}" aria-expanded="false">
+            <span>${item.time}</span>
+            <span class="source-main"><b>${item.tool}</b><small>${item.source} · 输入 ${formatToken(item.input)}</small></span>
+            <span class="source-model">${item.model}</span>
+            <span class="source-speed">${formatRate(item.speed)}<small> tok/s</small></span>
+            <span class="source-state">${item.state}</span>
+          </button>
+          <div class="source-sessions" id="sourceSessions-${sources.indexOf(item)}" hidden>
+            <div class="source-session-head"><span>会话</span><span>模型</span><span>输出速度</span><span>今日用量</span><span>状态</span></div>
+            ${item.sessions.map((session) => `<div class="source-session-row">
+              <span>${session[0]}</span><span>${session[1]}</span><span>${formatRate(session[2])} tok/s</span>
+              <span>${formatToken(session[4])}</span><span class="${session[5] === "正在生成" ? "is-generating" : ""}">${session[5]}</span>
+            </div>`).join("")}
+          </div>`).join("") : `<div class="source-empty">没有符合当前筛选条件的来源</div>`}`;
+        $$("#sourceTable .source-row[data-source]").forEach((row) => {
+          row.addEventListener("click", () => {
+            const expanded = row.getAttribute("aria-expanded") === "true";
+            row.setAttribute("aria-expanded", String(!expanded));
+            const sessions = $("#sourceSessions-" + row.dataset.sourceIndex);
+            if (sessions) sessions.hidden = expanded;
+          });
+        });
+      }
+
+      function openDialog(id) {
+        const dialog = document.getElementById(id);
+        if (!dialog.open) dialog.showModal();
+      }
+
+      function closeDialog(id) {
+        const dialog = document.getElementById(id);
+        if (dialog.open) dialog.close();
+      }
+
+      const commands = [
+        { label: "切换到近 7 天", hint: "统计范围", action: () => setPeriod("7d") },
+        { label: "切换到近 30 天", hint: "统计范围", action: () => setPeriod("30d") },
+        { label: "切换为 K/M/B 单位", hint: "单位", action: () => setUnit("metric") },
+        { label: "切换为千/万/亿单位", hint: "单位", action: () => setUnit("chinese") },
+        { label: "打开排行榜", hint: "弹层", action: () => openDialog("rankDialog") },
+        { label: "打开实时来源", hint: "弹层", action: () => openDialog("sourceDialog") },
+        { label: "更换速度称号", hint: "弹层", action: () => openTitleDialog() },
+        { label: "打开页面设置", hint: "弹层", action: () => { renderSettings(); openDialog("settingsDialog"); } },
+        { label: "切换统计范围", hint: "7 天 / 30 天", action: () => cycleScope() },
+        { label: "切换深浅主题", hint: "外观", action: () => toggleTheme() },
+        { label: "刷新演示快照", hint: "数据", action: () => refreshPrototype() },
+      ];
+
+      function renderCommands(query = "") {
+        const normalized = query.trim().toLowerCase();
+        const shown = commands.filter((item) => !normalized || (item.label + " " + item.hint).toLowerCase().includes(normalized));
+        $("#commandList").innerHTML = shown.map((item, index) => `<button class="command-item${index === 0 ? " is-active" : ""}" type="button" data-command="${commands.indexOf(item)}">
+          <span>${item.label}</span><small>${item.hint}</small></button>`).join("") || `<div class="source-empty">没有匹配的操作</div>`;
+        $$("#commandList .command-item").forEach((button) => {
+          button.addEventListener("click", () => {
+            commands[Number(button.dataset.command)].action();
+            closeDialog("commandDialog");
+          });
+        });
+      }
+
+      function setUnit(unit) {
+        state.unit = unit;
+        setPressed($("#unitSegment"), $(`#unitSegment [data-unit="${unit}"]`));
+        renderStatic();
+        renderSources();
+      }
+
+      function setPeriod(period) {
+        state.period = period;
+        setPressed($("#periodSegment"), $(`#periodSegment [data-period="${period}"]`));
+        renderSummary();
+        renderTotal();
+        renderHeatmap();
+        renderSources();
+      }
+
+      function toggleTheme() {
+        const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+        document.documentElement.dataset.theme = next;
+        localStorage.setItem("qka-prototype-theme", next);
+        showToast(next === "dark" ? "已切换深色主题" : "已切换浅色主题");
+        renderSettings();
+      }
+
+      function refreshPrototype() {
+        const button = $("#refreshButton");
+        button.classList.remove("is-spinning");
+        void button.offsetWidth;
+        button.classList.add("is-spinning");
+        updateLive(true);
+        showToast("已刷新实时演示速度；模型占比保持固定");
+      }
+
+      function cycleScope() {
+        state.period = state.period === "7d" ? "30d" : "7d";
+        setPeriod(state.period);
+        showToast("统计范围：" + periodLabel(state.period));
+      }
+
+      function bindEvents() {
+        $$("#unitSegment button").forEach((button) => button.addEventListener("click", () => setUnit(button.dataset.unit)));
+        $$("#periodSegment button").forEach((button) => button.addEventListener("click", () => setPeriod(button.dataset.period)));
+        $$("#trendRange button").forEach((button) => button.addEventListener("click", () => {
+          state.trendRange = button.dataset.trend;
+          setPressed($("#trendRange"), button);
+          renderTrend();
+        }));
+        $$("#rankMetric button").forEach((button) => button.addEventListener("click", () => {
+          state.rankMetric = button.dataset.rankMetric;
+          setPressed($("#rankMetric"), button);
+          renderRank();
+        }));
+        $$("#rankPeriod button").forEach((button) => button.addEventListener("click", () => {
+          state.rankPeriod = button.dataset.rankPeriod;
+          setPressed($("#rankPeriod"), button);
+          renderRank();
+        }));
+        $$("#rankScope button").forEach((button) => button.addEventListener("click", () => {
+          state.rankScope = button.dataset.rankScope;
+          setPressed($("#rankScope"), button);
+          renderRank();
+        }));
+        $$("#sourceFilter button").forEach((button) => button.addEventListener("click", () => {
+          state.sourceFilter = button.dataset.sourceFilter;
+          setPressed($("#sourceFilter"), button);
+          renderSources();
+        }));
+        $("#sourceSearch").addEventListener("input", (event) => {
+          state.sourceQuery = event.target.value;
+          renderSources();
+        });
+        $$("[data-close]").forEach((button) => button.addEventListener("click", () => closeDialog(button.dataset.close)));
+        $("#rankButton").addEventListener("click", () => openDialog("rankDialog"));
+        $("#sourceButton").addEventListener("click", () => openDialog("sourceDialog"));
+        $("#themeButton").addEventListener("click", toggleTheme);
+        $("#settingsButton").addEventListener("click", () => {
+          renderSettings();
+          openDialog("settingsDialog");
+        });
+        $("#refreshButton").addEventListener("click", refreshPrototype);
+        $("#searchButton").addEventListener("click", () => {
+          $("#commandInput").value = "";
+          renderCommands();
+          openDialog("commandDialog");
+          setTimeout(() => $("#commandInput").focus(), 0);
+        });
+        $("#commandInput").addEventListener("input", (event) => renderCommands(event.target.value));
+        $("#titleButton").addEventListener("click", openTitleDialog);
+        $("#titleSave").addEventListener("click", saveTitle);
+        $$("#themeSegment button").forEach((button) => button.addEventListener("click", () => {
+          const next = button.dataset.themeChoice;
+          document.documentElement.dataset.theme = next;
+          localStorage.setItem("qka-prototype-theme", next);
+          renderSettings();
+        }));
+        $("#motionSwitch").addEventListener("click", () => {
+          state.reduceMotion = !state.reduceMotion;
+          renderSettings();
+          showToast(state.reduceMotion ? "已开启减少动效" : "已恢复页面动效");
+        });
+        $$("[data-nav]").forEach((button) => button.addEventListener("click", () => {
+          if (button.dataset.nav === "speed") {
+            document.querySelector(".page").scrollTo({ top: 0, behavior: "smooth" });
+            return;
+          }
+          if (button.dataset.nav === "settings") {
+            renderSettings();
+            openDialog("settingsDialog");
+            return;
+          }
+          showToast("当前原型已覆盖「速度和用量」；其它页面为导航入口");
+        }));
+        document.addEventListener("keydown", (event) => {
+          if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+            event.preventDefault();
+            $("#searchButton").click();
+          }
+          if (event.key === "Escape") hideTip();
+        });
+        window.addEventListener("scroll", hideTip, { passive: true });
+      }
+
+      function init() {
+        const savedTheme = localStorage.getItem("qka-prototype-theme");
+        if (savedTheme === "dark" || savedTheme === "light") document.documentElement.dataset.theme = savedTheme;
+        renderStatic();
+        renderHeatmap();
+        renderRank();
+        renderSources();
+        renderCommands();
+        renderTitleDialog();
+        renderSettings();
+        bindEvents();
+        updateLive(false);
+        setInterval(() => updateLive(true), 3600);
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>

@@ -9,6 +9,9 @@ export const TIERS = [
   { id: "none", label: "暂无插件", hint: "QKA 还没有对应插件，可去 AIHOT 看原文" },
 ];
 
+export const DEALS_PER_PAGE = 30;
+export const QUOTA_SOURCE = "https://aihot.news/free-tokens";
+
 const TIER_LABELS = Object.fromEntries(TIERS.map((tier) => [tier.id, tier.label]));
 
 const KIND_LABELS = {
@@ -97,7 +100,7 @@ export function filterDeals(deals, options) {
   const tier = opts.tier || "";
   const query = String(opts.query || "").trim().toLowerCase();
   return source.filter(function (deal) {
-    if (tier && deal.tier !== tier) return false;
+    if (tier && tier !== "all" && deal.tier !== tier) return false;
     if (!query) return true;
     const haystack = [
       deal.provider,
@@ -110,6 +113,84 @@ export function filterDeals(deals, options) {
       .toLowerCase();
     return haystack.includes(query);
   });
+}
+
+export function quotaAction(deal) {
+  if (deal.tier === "none" || deal.kind !== "daily") {
+    const url = quotaLink(deal.url) || QUOTA_SOURCE;
+    return { label: "领取说明", url };
+  }
+  const label = deal.action === "open-apps" && deal.qka_provider_id && !deal.enabled
+    ? "去启用"
+    : actionLabel(deal.action);
+  return label ? { label, primary: deal.action === "checkin" } : null;
+}
+
+export function quotaDeadline(deal, now) {
+  const end = Date.parse(deal.endsAt);
+  if (!Number.isFinite(end)) return "";
+  if (end <= now) return "已结束";
+  if (end - now <= 7 * 86400000) return "即将截止";
+  return "";
+}
+
+function estimateValue(deal) {
+  return deal.counted && Number.isFinite(deal.yuan) && deal.yuan > 0 ? deal.yuan : null;
+}
+
+export function availableEstimate(deals, badges, now) {
+  let count = 0;
+  let total = 0;
+  for (const deal of deals) {
+    const value = estimateValue(deal);
+    if (value == null || quotaDeadline(deal, now) === "已结束" || badges.get(deal.id)?.claimed_cycle) continue;
+    count++;
+    total += value;
+  }
+  return { count, total };
+}
+
+export function quotaPage(deals, badges, { tier, query, sort, page, now }) {
+  const tierOrder = new Map(TIERS.map((item, index) => [item.id, index]));
+  const collator = new Intl.Collator("zh-CN", { numeric: true });
+  const visible = filterDeals(deals, { tier, query });
+  visible.sort(function (left, right) {
+    const group = tierOrder.get(left.tier) - tierOrder.get(right.tier);
+    if (group) return group;
+    const ended = Number(quotaDeadline(left, now) === "已结束") - Number(quotaDeadline(right, now) === "已结束");
+    if (ended) return ended;
+    if (sort === "value") {
+      const valueOrder = (estimateValue(right) ?? -Infinity) - (estimateValue(left) ?? -Infinity);
+      if (valueOrder) return valueOrder;
+    } else if (sort === "end") {
+      const deadlineOrder = (Date.parse(left.endsAt) || Infinity) - (Date.parse(right.endsAt) || Infinity);
+      if (deadlineOrder) return deadlineOrder;
+    } else if (sort !== "name") {
+      const claimed = Number(!!badges.get(left.id)?.claimed_cycle) - Number(!!badges.get(right.id)?.claimed_cycle);
+      if (claimed) return claimed;
+    }
+    return collator.compare(left.provider, right.provider) || collator.compare(left.title, right.title);
+  });
+  const counts = {};
+  for (const deal of visible) counts[deal.tier] = (counts[deal.tier] || 0) + 1;
+  const total = visible.length;
+  const pages = Math.max(1, Math.ceil(total / DEALS_PER_PAGE));
+  const current = Math.max(1, Math.min(page, pages));
+  const start = (current - 1) * DEALS_PER_PAGE;
+  return { rows: visible.slice(start, start + DEALS_PER_PAGE), total, counts, pages, current };
+}
+
+export function quotaLink(value) {
+  if (!value) return "";
+  try {
+    const url = new URL(value);
+    if (["http:", "https:"].includes(url.protocol) && !url.username && !url.password) {
+      return url.href;
+    }
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+  }
+  return "";
 }
 
 // 页面顶部摘要数字：今日折算 + 计数。

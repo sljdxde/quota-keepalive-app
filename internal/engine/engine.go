@@ -112,12 +112,18 @@ WHERE target = ? AND account_id = ? AND operation = ? AND day_key = ?
 }
 
 func (e *Engine) readState(ctx context.Context, key Key, day string) (State, error) {
+	state, _, err := e.readStateAndMessage(ctx, key, day)
+	return state, err
+}
+
+func (e *Engine) readStateAndMessage(ctx context.Context, key Key, day string) (State, string, error) {
 	var s string
+	var message string
 	err := e.db.QueryRowContext(ctx, `
-SELECT state FROM daily_ops
+SELECT state, message FROM daily_ops
 WHERE target = ? AND account_id = ? AND operation = ? AND day_key = ?`,
-		key.Target, key.AccountID, string(key.Operation), day).Scan(&s)
-	return State(s), err
+		key.Target, key.AccountID, string(key.Operation), day).Scan(&s, &message)
+	return State(s), message, err
 }
 
 // CurrentState returns today's state for one operation. A missing row is
@@ -245,12 +251,13 @@ func (e *Engine) Run(ctx context.Context, key Key, exec Executor) (Observation, 
 	}
 
 	if !gotLease {
-		s, err := e.readState(ctx, key, day)
+		s, message, err := e.readStateAndMessage(ctx, key, day)
 		if err != nil {
 			return obs, err
 		}
 		obs.State = s
 		obs.Executed = false
+		obs.Message = message
 		return obs, nil
 	}
 

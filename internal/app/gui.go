@@ -186,7 +186,10 @@ func (a *App) guiDeps() gui.Deps {
 	}
 	exe, _ := scheduleExecutable(a.cfg.ConfigDir)
 	scheduleManager := schedule.NewManager(a.cfg.ConfigDir, exe, scheduler.New(), a.now)
-	tokenSpeed := tokenspeed.New(tokenspeed.DefaultConfig())
+	collection := freetokens.NewCollectionStore(a.store.DB())
+	speedConfig := tokenspeed.DefaultConfig()
+	speedConfig.SaveUsageSamples = collection.SaveUsageSamples
+	tokenSpeed := tokenspeed.New(speedConfig)
 	freeTokensService := freetokens.NewService()
 	tokenSpeed.SetTitleTheme(st.GetString("title_theme"))
 	// 采样频率来自设置（默认 500ms）；设置页改动后由 AfterSaveSettings 继续更新。
@@ -299,7 +302,28 @@ func (a *App) guiDeps() gui.Deps {
 					})
 				}
 			}
-			return freetokens.Classify(snapshot, states, fetchErr), nil
+			view := freetokens.Classify(snapshot, states, fetchErr)
+			progress, err := collection.Snapshot(ctx, view.Deals, a.now())
+			if err != nil {
+				applog.Warnf("freetokens", "读取本地收藏失败：%v", err)
+				view.CollectionError = "暂时无法读取本地收藏和统计，请刷新重试。"
+			} else {
+				view.Collection = &progress
+			}
+			return view, nil
+		},
+		FreeTokensConfirm: func(ctx context.Context, id, fetchedAt string) error {
+			snapshot, err := freeTokensService.CurrentForClaim(fetchedAt)
+			if err != nil {
+				return err
+			}
+			return collection.ConfirmExternalClaim(ctx, snapshot, id, a.now())
+		},
+		FreeTokensLeaderboard: func(ctx context.Context) (freetokens.Leaderboard, error) {
+			return collection.Leaderboard(ctx, a.now())
+		},
+		FreeTokensReveal: func(ctx context.Context) error {
+			return collection.RevealRocket(ctx, a.now())
 		},
 		OpenURL:  openBrowser,
 		Accounts: bridge,

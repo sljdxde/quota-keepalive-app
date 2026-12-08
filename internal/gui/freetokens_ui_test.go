@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -19,6 +20,15 @@ func TestFreeTokensPageShipped(t *testing.T) {
 		`id="freetokens-list"`,
 		`id="freetokens-hero"`,
 		`id="freetokens-search"`,
+		`class="ft-tiles" id="freetokens-tiers"`,
+		`<search class="ft-filters" id="ft-filters" aria-label="搜索和筛选免费额度">`,
+		`class="ft-find"`,
+		`class="ft-sort"`,
+		`placeholder="搜索厂商、标题或标签"`,
+		`badge.className = "ft-tile-count"`,
+		`side.className = "ft-row-side"`,
+		`open.className = "ft-open"`,
+		`groupRows.className = "ft-group-rows"`,
 		`id="freetokens-refresh"`,
 		`Bound.FreeTokensGet(`,
 		`Bound.OpenURL(`,
@@ -32,6 +42,15 @@ func TestFreeTokensPageShipped(t *testing.T) {
 		`.ft-avatar .provider-glyph`,
 		`<h1>免费额度</h1>`,
 		`AIHOT`,
+		`id="freetokens-nav" aria-label="免费额度页面" hidden`,
+		`const FREE_TOKEN_BADGES_PETS_ENABLED = false`,
+		`const FREE_TOKEN_LEADERBOARD_ENABLED = false`,
+	)
+	if strings.Contains(page, `results.scrollIntoView({ block: "start", behavior: "instant" })`) {
+		t.Error("免费额度筛选和分页不应通过 scrollIntoView 改变页面滚动位置")
+	}
+	requireStrings(t, page, "免费额度焦点行为",
+		`ft("freetokens-search").focus({ preventScroll: true });`,
 	)
 
 	script, err := frontendFS.ReadFile("frontend/assets/free-tokens.js")
@@ -61,4 +80,41 @@ func TestFreeTokensPageShipped(t *testing.T) {
 		`export function OpenURL(raw)`,
 		`$Call.ByID(3465478630, raw)`,
 	)
+
+	views, err := frontendFS.ReadFile("frontend/assets/free-quota-views.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireStrings(t, string(views), "道馆、伙伴与徽章图鉴",
+		`const extraPetSprites = new Map(`,
+		`export function gymRulebook(`,
+		`道馆徽章 · 10 枚`,
+		`领取徽章 · 5 档`,
+		`任意一项达到门槛`,
+		`八座常规道馆全部解锁后自动开启`,
+		`export function tokenHistoryMarkup(`,
+		`export function leaderboardMarkup(`,
+		`Token 速率统计与峰值趋势`,
+		`活跃热力图与每日趋势`,
+		`近 14 日柱状图`,
+		`export function formatTokenTotal(`,
+		`连续使用 Streak`,
+	)
+	for _, asset := range []string{
+		"frontend/assets/pokemon/gengar.png",
+		"frontend/assets/pokemon/eevee.png",
+		"frontend/assets/pokemon/snorlax.png",
+		"frontend/assets/pokemon/dragonite.png",
+		"frontend/assets/pokemon/meowth.png",
+		"frontend/assets/pokemon/jessie.svg",
+		"frontend/assets/pokemon/james.svg",
+	} {
+		data, err := frontendFS.ReadFile(asset)
+		if err != nil {
+			t.Fatalf("缺少伙伴素材 %s: %v", asset, err)
+		}
+		if len(data) == 0 {
+			t.Fatalf("伙伴素材为空: %s", asset)
+		}
+	}
 }

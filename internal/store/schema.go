@@ -215,3 +215,43 @@ CREATE TABLE IF NOT EXISTS account_labels (
 const schemaV9 = `
 ALTER TABLE runs ADD COLUMN source TEXT NOT NULL DEFAULT '';
 `
+
+// schemaV10 adds local quota history without rewriting existing records.
+const schemaV10 = `
+CREATE TABLE free_quota_claims (
+    deal_id TEXT NOT NULL,
+    account_scope TEXT NOT NULL,
+    cycle TEXT NOT NULL,
+    day TEXT NOT NULL,
+    occurred_at TEXT NOT NULL,
+    title TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    verified INTEGER NOT NULL CHECK (verified IN (0, 1)),
+    quantity REAL,
+    unit TEXT NOT NULL DEFAULT '',
+    estimate_yuan REAL,
+    credited_cents INTEGER,
+    PRIMARY KEY (deal_id, account_scope, cycle)
+);
+CREATE INDEX free_quota_claims_day ON free_quota_claims(day);
+CREATE TABLE free_quota_gym_awards (
+    gym_id TEXT PRIMARY KEY,
+    rule_version TEXT NOT NULL,
+    earned_at TEXT NOT NULL,
+    path TEXT NOT NULL,
+    metric REAL NOT NULL
+);
+CREATE TABLE free_quota_rocket_reveal (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    revealed_at TEXT NOT NULL
+);
+CREATE TABLE free_quota_token_samples (
+    id TEXT PRIMARY KEY,
+    day TEXT NOT NULL,
+    tokens INTEGER NOT NULL,
+    output_tokens INTEGER NOT NULL,
+    generation_ms INTEGER NOT NULL
+);
+CREATE INDEX free_quota_token_samples_day ON free_quota_token_samples(day);
+`

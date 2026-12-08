@@ -1843,6 +1843,17 @@
     color: var(--pet-accent, var(--accent));
     font-weight: 700;
   }
+  .pet-roster-option.is-locked {
+    color: var(--muted);
+    background: transparent;
+    cursor: not-allowed;
+  }
+  .pet-roster-option.is-locked:hover { background: transparent; color: var(--muted); }
+  .pet-roster-option.is-locked .pet-roster-avatar { background: var(--pill); }
+  .pet-roster-option.is-locked .pet-roster-avatar img {
+    filter: brightness(0) saturate(0);
+    opacity: 1;
+  }
   .pet-evolution-card {
     margin-top: auto;
     padding-top: 14px;
@@ -2887,26 +2898,6 @@
     .title-level-row:nth-child(2) { border-top: .5px solid var(--line-2); }
   }
   /* 免费额度（AIHOT · Token 羊毛） */
-  .ft-hero {
-    margin: 0 2px 12px; padding: 14px 16px; border-radius: 12px;
-    background: var(--card); box-shadow: inset 0 0 0 .5px var(--line);
-    color: var(--fg); font-size: var(--fs-lg); font-weight: 600; letter-spacing: -.01em;
-  }
-  .ft-filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 2px 12px; }
-  .ft-tiers { display: flex; gap: 5px; flex-wrap: wrap; }
-  .ft-tier {
-    border: 0; padding: 5px 10px; border-radius: 7px; cursor: pointer;
-    background: var(--pill); color: var(--fg-2); font-size: var(--fs-sm);
-  }
-  .ft-tier:hover { color: var(--fg); }
-  .ft-tier.active { background: var(--accent); color: #fff; font-weight: 600; }
-  .ft-search { width: 220px; margin-left: auto; }
-  .ft-list { display: grid; gap: 8px; margin: 0 2px; }
-  .ft-row {
-    display: grid; grid-template-columns: 34px minmax(0, 1fr) auto;
-    gap: 10px; align-items: center; padding: 10px 12px; border-radius: 10px;
-    background: var(--card); box-shadow: inset 0 0 0 .5px var(--line);
-  }
   .ft-avatar {
     width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center;
     color: var(--fg-2); background: var(--pill); font-size: var(--fs-md); font-weight: 700;
@@ -2926,38 +2917,14 @@
     -webkit-mask-size: contain; mask-size: contain;
     -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
   }
-  .ft-body { min-width: 0; }
-  .ft-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
-  .ft-title .ft-open {
-    border: 0; padding: 0; background: transparent; color: var(--fg); font: inherit;
-    font-size: var(--fs-md); font-weight: 600; cursor: pointer; text-align: left;
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  }
-  .ft-title .ft-open:hover { color: var(--accent); }
-  .ft-kind {
-    flex: none; padding: 1px 6px; border-radius: 5px; font-size: var(--fs-2xs);
-    font-weight: 600; color: var(--accent); background: var(--accent-soft);
-  }
-  .ft-meta {
-    margin-top: 3px; display: flex; flex-wrap: wrap; gap: 3px 8px;
-    color: var(--fg-2); font-size: var(--fs-xs);
-  }
-  .ft-tag { padding: 1px 6px; border-radius: 5px; background: var(--pill); }
-  .ft-action {
-    border: 0; padding: 5px 10px; border-radius: 7px; cursor: pointer;
-    font-size: var(--fs-sm); color: var(--fg-2); background: var(--pill);
-  }
-  .ft-action:hover { background: var(--pill-hover); }
-  .ft-action.primary { background: var(--accent); color: #fff; font-weight: 600; }
-  .ft-empty { padding: 26px; text-align: center; color: var(--fg-2); font-size: var(--fs-md); }
-  .ft-note { margin: 0 2px 10px; color: var(--amber); font-size: var(--fs-xs); }
-  .ft-link { border: 0; padding: 0; background: transparent; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; }
 </style>
 <link rel="stylesheet" href="assets/liquid-ui.css">
 <link rel="stylesheet" href="assets/title-system.css">
 <link rel="stylesheet" href="assets/perf-mode.css">
 <link rel="stylesheet" href="assets/qka-ui.css">
 <link rel="stylesheet" href="assets/speed-display.css">
+<link rel="stylesheet" href="assets/speed-usage.css">
+<link rel="stylesheet" href="assets/free-quota.css">
 </head>
 <body>
   <div class="window">
@@ -2981,7 +2948,7 @@
         </button>
         <button data-tab="speed">
           <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.7 11.6a6 6 0 1 1 10.6 0" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="m8 8.4 3.2-3.2" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/><circle cx="8" cy="8.7" r="1.3" fill="currentColor"/></svg>
-          Token 速度
+          速度和用量
         </button>
         <button data-tab="freetokens">
           <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.6 5.2h10.8v7.2a1.4 1.4 0 0 1-1.4 1.4H4a1.4 1.4 0 0 1-1.4-1.4V5.2Z" stroke="currentColor" stroke-width="1.25"/><path d="M2.6 5.2 4 2.6h8l1.4 2.6M6.1 8.1v2.6M9.9 8.1v2.6" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg>
@@ -3123,12 +3090,23 @@
       </section>
 
       <section id="speed" class="page">
+        <div id="speed-v2-root"></div>
+        <div class="speed-legacy" hidden aria-hidden="true">
         <div class="page-head">
           <div class="copy">
-            <h1>Token 速度</h1>
-            <p>只读本机 Codex、Claude、Qoder、WorkBuddy、OpenCode、ZCode 等 Agent 日志；输出速度按每个响应首个正文到完成的时间计算，不上传提示词、响应正文或账号信息。</p>
+            <h1>速度和用量</h1>
+            <p>统一汇聚本机 Agent 实时解码速度、历史峰值趋势、26 周消耗热力图与本机排行榜。</p>
           </div>
-          <div class="end"><span class="pill" id="speed-badge">正在读取</span></div>
+          <div class="end speed-page-actions">
+            <div class="ft-segments" id="speed-period" role="group" aria-label="统计周期">
+              <button class="ft-tier" type="button" data-speed-period="day" aria-pressed="false">今日</button>
+              <button class="ft-tier" type="button" data-speed-period="7d" aria-pressed="false">7 天</button>
+              <button class="ft-tier" type="button" data-speed-period="30d" aria-pressed="true">30 天</button>
+              <button class="ft-tier" type="button" data-speed-period="all" aria-pressed="false">全部</button>
+            </div>
+            <button class="btn ghost" id="speed-usage-refresh" type="button">刷新统计</button>
+            <span class="pill" id="speed-badge">正在读取</span>
+          </div>
         </div>
         <div class="speed-hero" id="speed-hero" style="--speed-progress:0%;--title-progress:0%">
           <div class="speed-orb" id="speed-orb" aria-hidden="true">
@@ -3197,49 +3175,154 @@
             </div>
           </aside>
         </div>
-        <div class="metric-grid">
-          <div class="metric-card">
-            <div class="label">输入吞吐</div>
-            <div class="value" id="speed-input">0</div>
-            <div class="hint">tok/s · 含缓存上下文读取</div>
-          </div>
-          <div class="metric-card">
-            <div class="label">总吞吐</div>
-            <div class="value" id="speed-total">0</div>
-            <div class="hint">tok/s · 输入 + 输出</div>
-          </div>
-          <div class="metric-card">
-            <div class="label">正在生成</div>
-            <div class="value" id="speed-agents">0</div>
-            <div class="hint">个本机 Agent 会话</div>
-          </div>
-        </div>
+        <div id="speed-usage" aria-live="polite"></div>
+        <section class="speed-rank-preview" aria-label="本机排行榜">
+          <header class="speed-panel-head">
+            <div>
+              <h3>排行榜预览</h3>
+              <p>只展示本机真实采集的成绩；跨用户榜单开放前不生成虚构参与者。</p>
+            </div>
+            <div class="ft-segments" role="group" aria-label="排行榜指标">
+              <button class="ft-tier" type="button" data-speed-metric="tokens" aria-pressed="true">Token 消耗</button>
+              <button class="ft-tier" type="button" data-speed-metric="speed" aria-pressed="false">Token 速率</button>
+            </div>
+          </header>
+          <div id="speed-rank-result"></div>
+        </section>
         <div class="list" id="speed-sources" style="margin-top:12px"></div>
         <p class="muted" id="speed-idle-hint" style="margin-top:10px;font-size:var(--fs-sm)"></p>
         <p class="footnote">
           输出速度按每个响应首个正文到完成的时间计算；输入速度按请求墙钟时间计算。首 token 等待和供应商攒包不冒充解码速度，流式阶段只借用最近一次可靠实测值。会话按顶层对话聚合，子代理会话并入所属会话；名称取自会话自身的标题事件（由首条消息生成），不读取提示词或响应正文。
         </p>
+        </div>
       </section>
 
       <section id="freetokens" class="page">
-        <div class="page-head">
+        <div class="page-head ft-page-head">
           <div class="copy">
             <h1>免费额度</h1>
-            <p>来自 AIHOT · Token 羊毛的官方免费额度。已内置插件的供应商可以直接登录、签到；没有插件的只做展示。</p>
+            <p><a class="ft-link" id="freetokens-source" href="https://aihot.news/free-tokens" target="_blank" rel="noopener noreferrer">AIHOT · Token 羊毛 ↗</a></p>
           </div>
           <div class="end">
             <span class="pill" id="freetokens-updated">尚未加载</span>
-            <button class="btn" id="freetokens-refresh" type="button">刷新</button>
+            <button class="btn ghost" id="freetokens-refresh" type="button">刷新额度</button>
           </div>
         </div>
-        <div class="ft-hero" id="freetokens-hero" aria-live="polite">正在读取免费额度…</div>
-        <div class="ft-filters">
-          <div class="ft-tiers" id="freetokens-tiers" role="tablist" aria-label="免费额度分档"></div>
-          <input class="input ft-search" id="freetokens-search" type="search" placeholder="搜索厂商 / 额度" aria-label="搜索免费额度">
+        <nav class="ft-nav" id="freetokens-nav" aria-label="免费额度页面" hidden>
+          <button type="button" class="ft-tier" data-ft-view="center" aria-current="page">额度中心 <span class="ft-nav-count" id="ft-nav-deals"></span></button>
+          <button type="button" class="ft-tier" data-ft-view="deck">徽章与宠物 <span class="ft-nav-count" id="ft-nav-gyms"></span></button>
+          <button type="button" class="ft-tier" data-ft-view="board">排行榜</button>
+        </nav>
+        <p class="ft-note" id="freetokens-note" role="status" hidden></p>
+        <p class="ft-note" id="freetokens-local-note" role="status" hidden></p>
+        <div id="ft-center">
+          <dl class="ft-metrics" id="freetokens-hero">
+            <div><dt>尚可领价值估算</dt><dd id="ft-estimate">—</dd><dd class="ft-metric-note" id="ft-estimate-detail"></dd></div>
+            <div><dt>今日核验到账</dt><dd id="ft-credited">—</dd><dd class="ft-metric-note" id="ft-credited-detail"></dd></div>
+            <div><dt>领取收集进度</dt><dd id="ft-collection-count">—</dd><dd class="ft-metric-note" id="ft-collection-detail"></dd></div>
+          </dl>
+          <div class="ft-section-head"><h2>发现免费额度</h2></div>
+          <search class="ft-filters" id="ft-filters" aria-label="搜索和筛选免费额度">
+            <div class="ft-tiles" id="freetokens-tiers" role="group" aria-label="免费额度分档">
+              <button class="ft-tier ft-tile" type="button" data-ft-tier="all" aria-pressed="true">全部</button>
+              <button class="ft-tier ft-tile" type="button" data-ft-tier="ready" aria-pressed="false">已配置可用</button>
+              <button class="ft-tier ft-tile" type="button" data-ft-tier="setup" aria-pressed="false">有插件待配置</button>
+              <button class="ft-tier ft-tile" type="button" data-ft-tier="none" aria-pressed="false">暂无插件</button>
+            </div>
+            <div class="ft-find">
+              <label class="sr-only" for="freetokens-search">搜索免费额度</label>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input class="input ft-search" id="freetokens-search" type="search" placeholder="搜索厂商、标题或标签" autocomplete="off" spellcheck="false">
+            </div>
+            <label class="ft-sort">
+              <span class="sr-only">排序免费额度</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 7h11M8 12h8M8 17h5M4 6v12m0 0-2-2m2 2 2-2"/></svg>
+              <select class="input ft-select" id="freetokens-sort">
+                <option value="default">推荐排序</option>
+                <option value="value">额度从高到低</option>
+                <option value="end">临近截止</option>
+                <option value="name">厂商名称</option>
+              </select>
+              <svg class="ft-sort-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg>
+            </label>
+          </search>
+          <div class="ft-list-caption" id="ft-list-top" tabindex="-1">
+            <p class="ft-result" id="freetokens-count" role="status"></p>
+            <button type="button" id="ft-clear-search" class="text" hidden>清空搜索</button>
+          </div>
+          <div class="ft-list" id="freetokens-list"></div>
+          <nav class="ft-pagination" id="freetokens-pagination" aria-label="额度分页" hidden>
+            <button class="btn" type="button" id="ft-previous">上一页</button>
+            <span id="ft-page-number"></span>
+            <button class="btn" type="button" id="ft-next">下一页</button>
+          </nav>
+          <p class="footnote">额度与截止时间以官方为准。活动额度采用 AIHOT 公开估算。</p>
         </div>
-        <p class="ft-note" id="freetokens-note" hidden></p>
-        <div class="ft-list" id="freetokens-list"></div>
-        <p class="footnote">数据来自 <button class="ft-link" id="freetokens-source" type="button">AIHOT · Token 羊毛</button>，按 AIHOT 条款仅供个人使用；额度与截止时间以官方为准。</p>
+        <div id="ft-deck" hidden>
+          <div id="ft-deck-overview"></div>
+          <div id="ft-gym-list"></div>
+          <div id="ft-pet-list"></div>
+          <div class="ft-section-head">
+            <h2>领取徽章册</h2>
+            <div class="ft-toolbar">
+              <label class="ft-sort ft-sort-compact">
+                <span class="sr-only">徽章筛选</span>
+                <select class="input ft-select" id="ft-badge-filter">
+                  <option value="all">全部徽章</option>
+                  <option value="earned">已点亮</option>
+                  <option value="locked">未点亮</option>
+                  <option value="archived">历史记录</option>
+                </select>
+                <svg class="ft-sort-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg>
+              </label>
+              <div class="ft-find ft-find-compact">
+                <label class="sr-only" for="ft-badge-search">搜索领取徽章</label>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <input class="input ft-search" id="ft-badge-search" type="search" placeholder="搜索徽章" autocomplete="off">
+              </div>
+            </div>
+          </div>
+          <div class="ft-badge-grid" id="ft-badge-list"></div>
+        </div>
+        <div id="ft-board" hidden>
+          <div class="ft-privacy">
+            <strong>本地统计 · 跨用户榜单尚未开放</strong>
+            <p>成绩保存在当前设备，无需加入榜单即可查看。</p>
+          </div>
+          <div class="ft-toolbar ft-board-controls">
+            <span class="ft-toolbar-label">统计周期</span>
+            <div class="ft-segments" role="group" aria-label="统计周期">
+              <button class="ft-tier" type="button" data-ft-period="day" aria-pressed="false">今日</button>
+              <button class="ft-tier" type="button" data-ft-period="7d" aria-pressed="false">7 天</button>
+              <button class="ft-tier" type="button" data-ft-period="30d" aria-pressed="true">30 天</button>
+              <button class="ft-tier" type="button" data-ft-period="all" aria-pressed="false">全部</button>
+            </div>
+          </div>
+          <div id="ft-board-result" aria-live="polite"></div>
+          <div class="ft-board-content">
+            <section class="ft-board-panel">
+              <div class="ft-board-title">
+                <div><h3>本机排行榜</h3>
+                  <p>只展示本机真实采集的成绩；跨用户榜单开放前不生成虚构参与者。</p></div>
+                <div class="ft-segments" role="group" aria-label="Token 榜单类型">
+                  <button class="ft-tier" type="button" data-ft-metric="tokens" aria-pressed="true">消耗榜</button>
+                  <button class="ft-tier" type="button" data-ft-metric="speed" aria-pressed="false">速率榜</button>
+                </div>
+              </div>
+              <div id="ft-leaderboard-table"></div>
+            </section>
+            <aside class="ft-board-panel">
+              <h3>统计口径</h3>
+              <p id="ft-board-method"></p>
+              <button type="button" class="btn ghost" id="ft-board-rules">查看榜单规则</button>
+            </aside>
+          </div>
+        </div>
+        <dialog class="ft-dialog" id="ft-dialog" aria-labelledby="ft-dialog-title">
+          <header><h2 id="ft-dialog-title"></h2><button class="btn ghost" id="ft-dialog-close" type="button" autofocus>关闭</button></header>
+          <div class="ft-dialog-body" id="ft-dialog-body"></div>
+          <footer id="ft-dialog-actions"></footer>
+        </dialog>
       </section>
 
       <section id="pet" class="page">
@@ -3662,16 +3745,16 @@ import {
 } from "./assets/tokenspeed-viz.js";
 import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.js";
   import {
-    TIERS,
-    actionLabel,
-    dealMeta,
-    filterDeals,
-    findDealProvider,
-    heroText,
-    kindLabel,
+    TIERS, availableEstimate, findDealProvider,
+    formatYuan, kindLabel, quotaAction, quotaDeadline, quotaPage, tierLabel, validityText,
   } from "./assets/free-tokens.js";
+  import {
+    collectionMarkup, badgeMarkup, badgeDetail, gymDetail, petDetail,
+    boardMarkup, boardMethod, leaderboardMarkup, amountText, gymRulebook, quotaDate,
+  } from "./assets/free-quota-views.js";
+  import { createSpeedUsageView } from "./assets/speed-usage.js";
   import * as Bound from "./bindings/qka/internal/gui/boundservice.js";
-  import { Events } from "/wails/runtime.js";
+  import { Call, Events } from "/wails/runtime.js";
   import {
     normalizeTitleTheme,
     setTitleRedline,
@@ -3692,6 +3775,13 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
   // 猫猫旅行暂时关闭：上游对这类请求做了账号级风控（403/11140），先隐藏入口
   // 并停掉自动执行，等确认安全口径后再打开。代码保留，改为 true 即可恢复。
   const WORKBUDDY_TRAVEL_UI = false;
+  const FREE_TOKEN_BADGES_PETS_ENABLED = false;
+  const FREE_TOKEN_LEADERBOARD_ENABLED = false;
+  const normalizeFreeTokenView = function (view) {
+    return (!FREE_TOKEN_BADGES_PETS_ENABLED && view === "deck") ||
+      (!FREE_TOKEN_LEADERBOARD_ENABLED && view === "board")
+      ? "center" : view;
+  };
 
   // Wails 对返回 json.RawMessage 的方法，前端拿到的是已解析对象（兼容字符串）。
   function asJSON(v) {
@@ -3811,6 +3901,7 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
   const tabs = document.querySelectorAll("#tabs button");
   tabs.forEach(function (btn) {
     btn.onclick = function () {
+      const enteringQuota = btn.dataset.tab === "freetokens" && !btn.classList.contains("active");
       tabs.forEach(function (b) {
         b.classList.remove("active");
         b.setAttribute("aria-current", "false");
@@ -3837,7 +3928,12 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
         if (mainPetViewer) mainPetViewer.setEnabled(false);
       }
       if (btn.dataset.tab === "settings") renderSettings();
-      if (btn.dataset.tab === "freetokens") loadFreeTokens(false);
+      if (btn.dataset.tab === "freetokens") {
+        if (enteringQuota) scrollFreeTokensToTop();
+        freeTokensState.view = normalizeFreeTokenView(freeTokensState.view);
+        if (freeTokensState.view === "board") void loadFreeQuotaBoard();
+        else void loadFreeTokens(false);
+      }
       if (btn.dataset.tab === "logs") {
         // 进日志页时重取一次账号索引：启动时供应商运行时可能还没就绪。
         resetLogsIdentityIndex();
@@ -3892,9 +3988,9 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
       run: function () { openTab("logs"); },
     },
     {
-      group: "页面", icon: "速", title: "Token 速度",
-      subtitle: "查看实时 Token 吞吐、来源与活跃会话",
-      keywords: "speed token tokens 速度 吞吐",
+      group: "页面", icon: "速", title: "速度和用量",
+      subtitle: "查看实时速度、用量趋势、热力图与本机榜单",
+      keywords: "speed usage token tokens 速度 用量 吞吐",
       run: function () { openTab("speed"); },
     },
     {
@@ -3921,7 +4017,7 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
     },
     {
       group: "操作", icon: "刷", title: "刷新全部数据",
-      subtitle: "重新读取应用、账号、日志和 Token 速度",
+      subtitle: "重新读取应用、账号、日志和速度用量",
       keywords: "refresh reload 刷新 重载",
       run: function () {
         document.getElementById("refresh-all").click();
@@ -4253,9 +4349,10 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
         toggle.textContent = "启用";
         return;
       }
-      if (!view.installed) {
+      if (!view.installed || view.last_error) {
         title.textContent = "自动执行：需要修复";
-        detail.textContent = "系统任务缺失，点「修复」按当前计划重新安装";
+        detail.textContent = view.last_error ||
+          "系统任务缺失，点「修复」按当前计划重新安装";
         toggle.textContent = "修复";
         return;
       }
@@ -4291,8 +4388,8 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
     const detail = document.getElementById("schedule-detail");
     try {
       const view = asJSON(await Bound.ScheduleGet());
-      // 已启用但系统任务缺失时，「修复」同样是重新启用（按当前计划重装）。
-      await Bound.ScheduleSetEnabled(!view.enabled || !view.installed);
+      // 已启用但系统任务缺失或无法启动时，「修复」同样是重新启用（按当前计划重装）。
+      await Bound.ScheduleSetEnabled(!view.enabled || !view.installed || !!view.last_error);
     } catch (err) {
       detail.textContent = "操作失败：" + (err && err.message ? err.message : err);
       return;
@@ -4727,6 +4824,9 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
   }
 
   const mainPetStorageKey = "qka.pet.selected";
+  const mainPetUnlocksStorageKey = "qka.pet.unlocked";
+  const defaultMainPetIds = new Set(["bulbasaur", "charmander", "squirtle", "pikachu"]);
+  let mainPetUnlockedIds = readMainPetUnlocks();
   let mainPetId = "bulbasaur";
   let mainPetTodayTokens = 0;
   let mainPetOutputSpeed = 0;
@@ -4735,10 +4835,29 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
   let mainPetViewerId = "";
   let mainPetRenderedTier = 0;
 
+  function readMainPetUnlocks() {
+    const unlockedIds = new Set(defaultMainPetIds);
+    try {
+      const stored = JSON.parse(localStorage.getItem(mainPetUnlocksStorageKey) || "[]");
+      if (Array.isArray(stored)) {
+        stored.forEach(function (id) {
+          if (pokemonById(id)) unlockedIds.add(id);
+        });
+      }
+    } catch (_) {}
+    return unlockedIds;
+  }
+
+  function writeMainPetUnlocks() {
+    try {
+      localStorage.setItem(mainPetUnlocksStorageKey, JSON.stringify(Array.from(mainPetUnlockedIds)));
+    } catch (_) {}
+  }
+
   function readMainPetId() {
     try {
       const stored = localStorage.getItem(mainPetStorageKey);
-      return pokemonById(stored) ? stored : "bulbasaur";
+      return pokemonById(stored) && mainPetUnlockedIds.has(stored) ? stored : "bulbasaur";
     } catch (_) {
       return "bulbasaur";
     }
@@ -4784,32 +4903,60 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
     if (!list) return;
     list.innerHTML = POKEMON_CATALOG.map(function (pet) {
       const active = pet.id === mainPetId;
+      const unlocked = mainPetUnlockedIds.has(pet.id);
       return '<button type="button" class="pet-roster-option' +
-        (active ? " active" : "") + '" data-main-pet-id="' + pet.id + '"' +
+        (active ? " active" : "") + (unlocked ? "" : " is-locked") +
+        '" data-main-pet-id="' + pet.id + '"' +
+        (unlocked ? "" : ' disabled aria-disabled="true"') +
         ' aria-pressed="' + (active ? "true" : "false") + '"' +
         ' style="--option-accent:' + pet.accent + '">' +
-        '<span class="pet-roster-avatar"><img src="./assets/pokemon/' +
-        pet.stages[0].sprite + '" alt="" draggable="false"></span>' +
+        '<span class="pet-roster-avatar"><img class="' + (unlocked ? "" : "is-locked") +
+        '" src="./assets/pokemon/' + pet.stages[0].sprite + '" alt="" draggable="false"></span>' +
         '<span class="pet-roster-copy"><b>' + pet.name + '</b><small>' +
         pet.subtitle + '</small></span><span class="pet-roster-state">' +
-        (active ? "使用中" : "切换") + "</span></button>";
+        (active ? "使用中" : unlocked ? "切换" : "未解锁") + "</span></button>";
     }).join("");
     list.querySelectorAll("button[data-main-pet-id]").forEach(function (button) {
       button.onclick = function () {
-        const next = pokemonById(button.dataset.mainPetId);
-        if (!next) return;
-        mainPetId = next.id;
-        try {
-          localStorage.setItem(mainPetStorageKey, mainPetId);
-        } catch (_) {}
-        resetMainPetGaze();
-        renderMainPet();
-        speakMainPet(mainPetIsCaught(next.id)
-          ? "「" + next.name + "」在精灵球里，点一下放出来"
-          : "轮到「" + next.name + "」啦，技能等级 " +
-            mainPetRoman(mainPetStageForToday()));
+        selectMainPet(button.dataset.mainPetId);
       };
     });
+  }
+
+  function selectMainPet(id) {
+    const next = pokemonById(id);
+    if (!next || !mainPetUnlockedIds.has(id)) return;
+    mainPetId = next.id;
+    try {
+      localStorage.setItem(mainPetStorageKey, mainPetId);
+    } catch (_) {}
+    resetMainPetGaze();
+    renderMainPet();
+    speakMainPet(mainPetIsCaught(next.id)
+      ? "「" + next.name + "」在精灵球里，点一下放出来"
+      : "轮到「" + next.name + "」啦，技能等级 " +
+        mainPetRoman(mainPetStageForToday()));
+  }
+
+  function syncMainPetUnlocks(collection) {
+    const nextUnlockedIds = new Set(defaultMainPetIds);
+    for (const gym of collection?.gyms || []) {
+      if (!gym.earned_at) continue;
+      for (const id of gym.pets || []) {
+        if (pokemonById(id)) nextUnlockedIds.add(id);
+      }
+    }
+    const changed = nextUnlockedIds.size !== mainPetUnlockedIds.size ||
+      Array.from(nextUnlockedIds).some(function (id) { return !mainPetUnlockedIds.has(id); });
+    mainPetUnlockedIds = nextUnlockedIds;
+    if (!mainPetUnlockedIds.has(mainPetId)) {
+      mainPetId = "bulbasaur";
+      try { localStorage.setItem(mainPetStorageKey, mainPetId); } catch (_) {}
+    }
+    if (changed) {
+      writeMainPetUnlocks();
+      renderMainPetOptions();
+    }
   }
 
   // 正在等待 3D 模块下载的宠物 id：避免同一只宠物重复排队。
@@ -5691,21 +5838,35 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
   }
 
   // ---------- hero 球体与 LED 横条（agent-speed 渲染核） ----------
+  const speedUsageView = createSpeedUsageView(document.getElementById("speed-v2-root"), {
+    onOpenTitle: function () { openTitlePicker(); },
+  });
+  function speedOrbUsesDarkTheme() {
+    const theme = document.documentElement.dataset.theme;
+    return theme === "dark" || (!theme && window.matchMedia &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches);
+  }
   const speedHeroOrb = createAgentSpeedOrb({
-    stage: document.getElementById("speed-orb"),
-    glCanvas: document.getElementById("speed-orb-gl"),
-    fxCanvas: document.getElementById("speed-orb-fx"),
-    size: 112,
-    clip: false,
+    stage: document.getElementById("su-title-button"),
+    glCanvas: document.getElementById("su-speed-orb-gl"),
+    fxCanvas: document.getElementById("su-speed-orb-fx"),
+    size: 72,
+    clip: true,
+    dark: speedOrbUsesDarkTheme(),
     level: 1,
     redline: DEFAULT_REDLINE,
     reduceMotion: !!(window.matchMedia &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches),
   });
+  new MutationObserver(function () {
+    speedHeroOrb.setDark(speedOrbUsesDarkTheme());
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   const speedStrip = document.getElementById("speed-strip");
   const speedPeakFlag = document.getElementById("speed-peak-flag");
   const speedNumberEl = document.getElementById("speed-output");
   speedHeroOrb.setState({ value: 0, immediate: true });
+  let lastSpeedResponseSeq = 0;
+  let lastSpeedPeakSeq = 0;
 
   // 今日峰值标签：按真实峰值百分比定位，但把标签中心钳在轨道内。
   // 100% 峰值时旧实现会让标签越出轨道、被右侧「速度等级」卡盖住。
@@ -5809,10 +5970,12 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
   function renderTokenSpeed(raw) {
     const view = raw ? asJSON(raw) : null;
     if (!view) {
+      speedUsageView.setLive(null);
       document.getElementById("speed-badge").textContent = "读取失败";
       document.getElementById("speed-state").textContent = "无法读取本机 Agent 日志";
       return;
     }
+    speedUsageView.setLive(view);
     const active = !!view.active;
     const output = Number(view.output_tokens_per_second) || 0;
     updateTitleCatalog(view);
@@ -5834,6 +5997,16 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
     const heat = heatForSpeed(output, redline);
     // hero 球体与悬浮球共用同一渲染核：丝绸核心 + 36 段热谱环 + 彗星。
     speedHeroOrb.setState({ value: output, redline: redline });
+    const responseSeq = Number(view.response_seq) || 0;
+    const peakSeq = Number(view.peak_seq) || 0;
+    if (responseSeq > lastSpeedResponseSeq) {
+      speedHeroOrb.pulse(Math.min(1, .42 + output / Math.max(1, redline)));
+      speedUsageView.pulse(Math.min(1, .42 + output / Math.max(1, redline)));
+    } else if (peakSeq > lastSpeedPeakSeq) {
+      speedHeroOrb.peak();
+    }
+    lastSpeedResponseSeq = responseSeq;
+    lastSpeedPeakSeq = peakSeq;
     // LED 横条：段色同热谱，金线标今日峰值。
     const peakToday = Number(view.peak_today_tokens_per_second) || 0;
     drawLedStrip(speedStrip, { value: output, redline: redline, peak: peakToday });
@@ -5847,11 +6020,6 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
     speedNumberEl.style.textShadow = "";
     renderSpeedNumber(output);
     lastSpeedReadout = output;
-    document.getElementById("speed-input").textContent =
-      compactTokenRate(view.input_tokens_per_second);
-    document.getElementById("speed-total").textContent =
-      compactTokenRate(view.total_tokens_per_second);
-    document.getElementById("speed-agents").textContent = String(generating);
     applyTitlePresentation(view.title);
     // 称号图标用热谱色；徽章底色保持透明，不再把整块背景染成红色。
     if (heat >= 0.25) {
@@ -5879,8 +6047,10 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
         updated = " · 更新于 " + date.toLocaleTimeString("zh-CN", { hour12: false });
       }
     }
+    const liveSummary = "输入吞吐 " + compactTokenRate(view.input_tokens_per_second) +
+      " tok/s · 总吞吐 " + compactTokenRate(view.total_tokens_per_second) + " tok/s";
     document.getElementById("speed-description").textContent = active
-      ? "显示最近一次可靠响应速度；并行 Agent 的输出速度相加。" + updated
+      ? liveSummary + " · 并行 Agent 输出速度相加。" + updated
       : "当前没有可靠解码速度；完成下一次响应后会自动更新。" + updated;
 
     const list = document.getElementById("speed-sources");
@@ -6011,9 +6181,27 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
   }
 
   function refreshTokenSpeed() {
+    refreshSpeedUsage();
     Bound.TokenSpeedGet().then(renderTokenSpeed).catch(function () {
       renderTokenSpeed(null);
     });
+  }
+
+  let speedUsageLoading = false;
+  async function refreshSpeedUsage() {
+    if (speedUsageLoading) return;
+    speedUsageLoading = true;
+    try {
+      const loaded = asJSON(await Call.ByName(
+        "qka/internal/gui.BoundService.FreeTokensLeaderboard"));
+      speedUsageView.setBoard(loaded, {
+        mock: !loaded || !Array.isArray(loaded.history) || loaded.history.length === 0,
+      });
+    } catch (_) {
+      speedUsageView.setError();
+    } finally {
+      speedUsageLoading = false;
+    }
   }
 
   // 速度快照每 750ms 到达一次。速度页不可见时不再重建两张隐藏表格，只缓存
@@ -6402,6 +6590,9 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
     return {
       onOpen: function (preferred) {
         returnFocus = document.activeElement;
+        // 嵌套弹层是彼此的兄弟节点：外层 onOpen 会把内层也设成 inert。
+        // 内层打开时必须先清掉自己身上的 inert，否则关闭按钮和 Esc 一起失灵。
+        modal.removeAttribute("inert");
         // 打开时把其余同级内容设为 inert：键盘 Tab 落不进背景，读屏也只读弹窗。
         // inert 在旧 WebKit 上无效，会优雅降级为原行为，不会报错。
         inertSiblings = [];
@@ -6952,6 +7143,17 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
   function accountErrorMessage(err, fallback) {
     const text = err && err.message ? String(err.message) : String(err || "");
     if (text.indexOf("无可用健康来源") !== -1) return text;
+    if (text.indexOf("登录态已失效") !== -1 ||
+        text.indexOf("请点「重新登录」") !== -1) {
+      return text;
+    }
+    if (text.indexOf("keeps its sign-in encrypted") !== -1) {
+      return "WorkBuddy 5.6 及以后把桌面版登录态加密了，QKA 读不到。" +
+        "请重新登录，选择第一项「WorkBuddy account (browser)」用浏览器登录。";
+    }
+    if (text.indexOf("desktop isn't signed in") !== -1) {
+      return "WorkBuddy 桌面版还没登录。请选择「WorkBuddy account (browser)」用浏览器登录。";
+    }
     if (text.indexOf("no rows") !== -1) return "账号不存在，请刷新列表后重试。";
     if (text.indexOf("network") !== -1 || text.indexOf("网络") !== -1 ||
         text.indexOf("timeout") !== -1 || text.indexOf("deadline") !== -1) {
@@ -7538,11 +7740,16 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
 
   // 后端对「今天已做过」的幂等跳过会直接报错（providers: operation not
   // executed / 今日已活跃，无需重复发送）；这不是失败，按远端确认处理。
+  const ALREADY_DONE_STATES = ["already", "signed_confirmed", "signed_provisional",
+    "inactive", "ineligible", "completed"];
   function isAlreadyDoneError(err) {
     const msg = String((err && err.message) || "");
-    return msg.indexOf("operation not executed") >= 0 ||
-      msg.indexOf("无需重复") >= 0 ||
-      msg.indexOf("已活跃") >= 0;
+    if (msg.indexOf("operation not executed") >= 0) {
+      const match = msg.match(/当前状态：([a-z_]+)/);
+      // 旧后端没有带状态时保持原行为；带了状态就只把真正的完成态当成功。
+      return !match || ALREADY_DONE_STATES.indexOf(match[1]) !== -1;
+    }
+    return msg.indexOf("无需重复") >= 0 || msg.indexOf("已活跃") >= 0;
   }
 
   // 状态行口径（用户拍板）：完成=绿✓（签到带 +收益）、未完成=白○、
@@ -7590,9 +7797,11 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
     if (state === "running" || state === "pending") {
       return { kind: "warn", label: "今日签到 执行中", gain: null, tip: "正在执行签到，稍后自动刷新" };
     }
+    const label = opStateLabel[state] || state;
+    const detail = op && op.message ? String(op.message).trim() : "";
     return {
       kind: "bad", label: "今日签到 失败", gain: null,
-      tip: opStateLabel[state] || (op.message || state),
+      tip: detail && detail !== label ? label + " · " + detail : detail || label,
     };
   }
 
@@ -7903,7 +8112,8 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
           } else {
             flashAccountResult(box,
               "✕ 签到失败：" + (opStateLabel[state] || state || "未知原因"), "bad");
-            showAccountsMessage("签到失败；本次未宣称成功。", "error");
+            const detail = op && op.message ? String(op.message) : "";
+            showAccountsMessage(detail || "签到失败；本次未宣称成功。", "error");
           }
         } catch (err) {
           if (isAlreadyDoneError(err)) {
@@ -7951,7 +8161,8 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
             showAccountsMessage("每日活跃执行完成", "success");
           } else if (activityStateKind(state) === "bad") {
             flashAccountResult(box, "✕ 活跃失败：" + activityStateText(state), "bad");
-            showAccountsMessage("每日活跃执行失败；本次未宣称成功。", "error");
+            showAccountsMessage(activityDetailText(fresh) ||
+              "每日活跃执行失败；本次未宣称成功。", "error");
           } else {
             flashAccountResult(box, "今日活跃已完成（远端确认）", "");
             showAccountsMessage("远端确认：今日活跃已完成", "success");
@@ -8317,8 +8528,11 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
       const title = document.createElement("b");
       title.textContent = method.label || ("登录方式 " + (index + 1));
       const sub = document.createElement("small");
+      const methodLabel = String(method.label || "");
       sub.textContent = method.type === "api" ? "API Key" :
-        method.type === "oauth" ? "浏览器授权" : (method.type || "官方登录");
+        method.type === "oauth"
+          ? (/desktop/i.test(methodLabel) ? "桌面版登录 · 5.6+ 不可用" : "浏览器授权")
+          : (method.type || "官方登录");
       copy.appendChild(title);
       copy.appendChild(sub);
       button.appendChild(copy);
@@ -8704,33 +8918,120 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
   };
 
   // ---------- 免费额度（AIHOT · Token 羊毛） ----------
-  const freeTokensState = { data: null, tier: "ready", query: "", loading: false };
+  const freeTokensState = {
+    data: null, tier: "all", query: "", sort: "default", page: 1, view: "center",
+    metric: "tokens", period: "30d", chartMode: "heatmap",
+    loading: false, confirming: false, requestError: false,
+    board: null, boardLoading: false, boardError: false,
+  };
+  const ft = (id) => document.getElementById(id);
+  const freeTokenDialog = ft("ft-dialog");
+  const freeTokensPage = ft("freetokens");
+  const freeTokensNav = ft("freetokens-nav");
+  const freeTokensFilters = ft("ft-filters");
+  const freeTokensScroll = freeTokensPage.closest(".content");
+  let freeTokenDialogOrigin;
 
-  function renderFreeTokenTiers() {
-    const box = document.getElementById("freetokens-tiers");
-    if (!box) return;
-    box.replaceChildren();
-    TIERS.forEach(function (tier) {
-      const count = freeTokensState.data && freeTokensState.data.summary
-        ? Number(freeTokensState.data.summary[tier.id]) || 0
-        : 0;
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "ft-tier" + (freeTokensState.tier === tier.id ? " active" : "");
-      button.title = tier.hint;
-      button.textContent = tier.label + " " + count;
-      button.onclick = function () {
-        freeTokensState.tier = tier.id;
-        renderFreeTokens();
-      };
-      box.appendChild(button);
+  const freeTokensToolbarObserver = new ResizeObserver(function () {
+    for (const [name, element] of [["nav", freeTokensNav], ["filters", freeTokensFilters]]) {
+      freeTokensPage.style.setProperty("--ft-" + name + "-height", element.offsetHeight + "px");
+    }
+  });
+  freeTokensToolbarObserver.observe(freeTokensNav);
+  freeTokensToolbarObserver.observe(freeTokensFilters);
+
+  function scrollFreeTokensToTop() {
+    freeTokensScroll.scrollTo({ top: 0, behavior: "instant" });
+  }
+
+  function freeTokenButton(label, onClick, style = "ghost") {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn ft-action " + style;
+    button.textContent = label;
+    button.onclick = onClick;
+    return button;
+  }
+
+  function freeTokenNotice(text) {
+    const target = freeTokenDialog.open ? ft("ft-dialog-notice") : ft("freetokens-local-note");
+    target.textContent = text;
+    target.hidden = !text;
+  }
+
+  function openFreeTokenURL(event) {
+    event.preventDefault();
+    Bound.OpenURL(event.currentTarget.href).catch(function () {
+      freeTokenNotice("无法打开外部链接，请稍后再试。");
     });
   }
 
-  function openFreeTokenDeal(deal) {
-    if (!deal || !deal.url) return;
-    Bound.OpenURL(deal.url).catch(function () {});
+  function freeTokenLink(label, url, className) {
+    const link = document.createElement(url ? "a" : "span");
+    link.className = className;
+    link.textContent = label;
+    if (url) {
+      link.href = url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.addEventListener("click", openFreeTokenURL);
+    }
+    return link;
   }
+
+  function renderFreeTokenTiers() {
+    const summary = freeTokensState.data?.summary;
+    const count = summary ? TIERS.reduce((total, tier) => total + summary[tier.id], 0) : null;
+    ft("freetokens-tiers").querySelectorAll("[data-ft-tier]").forEach(function (button) {
+      const tier = button.dataset.ftTier;
+      button.setAttribute("aria-pressed", String(tier === freeTokensState.tier));
+      const label = tier === "all" ? "全部" : tierLabel(tier);
+      const n = tier === "all" ? count : summary?.[tier];
+      const text = document.createElement("span");
+      text.textContent = label;
+      button.replaceChildren(text);
+      if (n != null) {
+        const badge = document.createElement("span");
+        badge.className = "ft-tile-count";
+        badge.textContent = n;
+        button.appendChild(badge);
+      }
+      button.setAttribute("aria-label", label + (n == null ? "" : "，" + n + " 项"));
+    });
+  }
+
+  function freeTokenModal(title, body, actions = []) {
+    if (!freeTokenDialog.open) freeTokenDialogOrigin = document.activeElement;
+    ft("ft-dialog-title").textContent = title;
+    ft("ft-dialog-body").innerHTML = body + '<p id="ft-dialog-notice" role="status" hidden></p>';
+    ft("ft-dialog-body").scrollTop = 0;
+    ft("ft-dialog-actions").replaceChildren(...actions);
+    if (!freeTokenDialog.open) freeTokenDialog.showModal();
+    ft("ft-dialog-close").focus();
+  }
+
+  ft("ft-dialog-close").onclick = function () { freeTokenDialog.close(); };
+  freeTokenDialog.addEventListener("close", function () {
+    if (freeTokenDialogOrigin && ft("freetokens").classList.contains("active")) {
+      let origin = freeTokenDialogOrigin;
+      if (!origin.isConnected) {
+        const match = Object.entries(origin.dataset).find(([key]) =>
+          ["ftFocus", "ftGym", "ftPet", "ftBadge", "ftRocket", "ftGymRules"].includes(key));
+        origin = match && Array.from(ft("freetokens").querySelectorAll(
+          "[data-ft-focus], [data-ft-gym], [data-ft-pet], [data-ft-badge], [data-ft-rocket], [data-ft-gym-rules]"
+        )).find((node) => node.dataset[match[0]] === match[1]);
+      }
+      (origin || ft("freetokens").querySelector('[data-ft-view][aria-current="page"]')).focus({ preventScroll: true });
+    }
+    freeTokenDialogOrigin = null;
+  });
+  ft("freetokens").addEventListener("error", function (event) {
+    if (!(event.target instanceof HTMLImageElement) || !event.target.classList.contains("ft-pet-sprite")) return;
+    const fallback = document.createElement("span");
+    fallback.className = "ft-art-missing";
+    fallback.textContent = "立绘未载入";
+    event.target.replaceWith(fallback);
+  }, true);
 
   // freeTokenAvatar 优先渲染真实供应商图标：内置品牌 SVG → 插件图标 → 首字。
   function freeTokenAvatar(deal) {
@@ -8792,144 +9093,396 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
   }
 
   function freeTokenActionButton(deal) {
-    const label = actionLabel(deal.action);
-    if (!label) return null;
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "ft-action" + (deal.tier === "ready" ? " primary" : "");
-    button.textContent = label;
-    button.onclick = function (event) {
-      event.stopPropagation();
+    const action = quotaAction(deal);
+    if (!action) return null;
+    const context = action.label + "：" + (deal.title || deal.provider);
+    if (action.url) {
+      const link = freeTokenLink(action.label, action.url, "btn ft-action");
+      link.setAttribute("aria-label", context);
+      return link;
+    }
+    const button = freeTokenButton(action.label, function () {
+      if (freeTokenDialog.open) freeTokenDialog.close();
       void configureFreeTokenDeal(deal);
-    };
+    }, action.primary ? "accent" : "ghost");
+    button.setAttribute("aria-label", context);
     return button;
   }
 
-  function renderFreeTokens() {
-    renderFreeTokenTiers();
-    const hero = document.getElementById("freetokens-hero");
+  function freeTokenActionsPaused(view, status) {
+    return view.stale || view.error || freeTokensState.requestError || status === "已结束";
+  }
+
+  function showFreeTokenDeal(deal, badge) {
     const view = freeTokensState.data;
-    if (!view) {
-      if (hero) hero.textContent = "正在读取免费额度…";
-      return;
+    const status = quotaDeadline(deal, Date.now());
+    const labels = [deal.provider, kindLabel(deal.kind), tierLabel(deal.tier), status].filter(Boolean);
+    const fields = [
+      ["可领额度", deal.face || deal.label],
+      ["有效期", validityText(deal)],
+      ["适用范围", deal.appliesTo],
+      ["参与条件", Array.isArray(deal.tags) ? deal.tags.filter(Boolean).join(" · ") : ""],
+    ].filter(([, value]) => value);
+    const details = '<div class="ft-meta ft-dialog-meta">' + labels.map((label) =>
+      '<span class="ft-tag">' + escapeHTML(label) + '</span>').join("") + '</div>' +
+      (deal.detail ? '<p class="ft-deal-description">' + escapeHTML(deal.detail) + '</p>' : "") +
+      (fields.length ? '<dl class="ft-deal-facts">' + fields.map(([label, value]) =>
+        '<div><dt>' + escapeHTML(label) + '</dt><dd>' + escapeHTML(value) + '</dd></div>').join("") + '</dl>' : "");
+    const action = freeTokenActionButton(deal);
+    const actions = [];
+    if (action && (!freeTokenActionsPaused(view, status) || deal.tier === "setup")) actions.push(action);
+    if (badge?.can_confirm && !freeTokenActionsPaused(view, status)) {
+      actions.push(freeTokenButton("我已领取", async function () {
+        if (freeTokensState.confirming) return;
+        freeTokensState.confirming = true;
+        this.disabled = true;
+        try {
+          await Call.ByName("qka/internal/gui.BoundService.FreeTokensConfirm", deal.id, view.fetched_at);
+          if (freeTokenDialog.open) freeTokenDialog.close();
+          freeTokensState.confirming = false;
+          await loadFreeTokens(false);
+          freeTokenNotice("领取已记入本地收藏。");
+        } catch (_) {
+          freeTokenNotice("无法确认领取，请刷新活动后重试。");
+        } finally {
+          this.disabled = false;
+          freeTokensState.confirming = false;
+        }
+      }, "accent"));
     }
-    if (hero) hero.textContent = heroText(view.summary) + (view.stale ? " · 显示上次数据" : "");
-    const updated = document.getElementById("freetokens-updated");
-    if (updated) {
-      updated.textContent = view.server_now
-        ? "AIHOT " + view.server_now.slice(0, 10) + " 更新"
-        : "已加载";
+    freeTokenModal(deal.title || deal.provider, details + badgeDetail(badge) +
+      (badge?.can_confirm && !freeTokenActionsPaused(view, status)
+        ? "<p>确认后记入本地收藏，可用于道馆解锁。</p>" : ""), actions);
+  }
+
+  function freeTokenRow(deal, badge, view, now, index) {
+    const row = document.createElement("article");
+    row.className = "ft-row";
+    row.appendChild(freeTokenAvatar(deal));
+
+    const body = document.createElement("div");
+    body.className = "ft-body";
+    const title = document.createElement("h3");
+    title.className = "ft-title";
+    title.id = "ft-row-title-" + index;
+    row.setAttribute("aria-labelledby", title.id);
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "ft-open";
+    open.textContent = deal.title || deal.id || deal.provider;
+    open.setAttribute("aria-label", "查看详情：" + open.textContent);
+    open.addEventListener("click", function () { showFreeTokenDeal(deal, badge); });
+    open.dataset.ftFocus = deal.id + ":source";
+    title.appendChild(open);
+    body.appendChild(title);
+    const status = quotaDeadline(deal, now);
+    const meta = document.createElement("div");
+    meta.className = "ft-meta";
+    const provider = document.createElement("span");
+    provider.className = "ft-provider";
+    provider.textContent = deal.provider;
+    const kind = document.createElement("span");
+    kind.className = "ft-kind";
+    kind.textContent = kindLabel(deal.kind);
+    const statusKind = ["ready", "setup", "none"].includes(deal.tier) ? deal.tier : "none";
+    const statusText = status || (deal.tier === "setup"
+      ? "插件：" + (deal.qka_provider || "待配置")
+      : tierLabel(deal.tier));
+    const statusLine = document.createElement("span");
+    statusLine.className = "ft-row-status is-" + statusKind;
+    const statusDot = document.createElement("span");
+    statusDot.className = "ft-status-dot";
+    statusLine.append(statusDot, document.createTextNode(statusText));
+    meta.append(provider, kind, statusLine);
+    body.appendChild(meta);
+
+    const value = document.createElement("div");
+    value.className = "ft-row-value";
+    const amount = document.createElement("strong");
+    amount.textContent = deal.face || deal.label || (deal.counted ? formatYuan(deal.yuan) : "—");
+    const validity = document.createElement("small");
+    validity.textContent = validityText(deal);
+    value.appendChild(amount);
+    if (validity.textContent) value.appendChild(validity);
+    const actions = document.createElement("div");
+    actions.className = "ft-row-actions";
+    const action = freeTokenActionButton(deal);
+    if (action && (!freeTokenActionsPaused(view, status) || deal.tier === "setup")) {
+      action.dataset.ftFocus = deal.id + ":action";
+      actions.appendChild(action);
     }
-    const note = document.getElementById("freetokens-note");
-    if (note) {
-      note.hidden = !view.error;
-      note.textContent = view.error
-        ? (view.stale ? "刷新失败，显示上次数据：" : "暂时无法读取 AIHOT 数据：") + view.error
-        : "";
-    }
-    const list = document.getElementById("freetokens-list");
-    if (!list) return;
+    const side = document.createElement("div");
+    side.className = "ft-row-side";
+    side.appendChild(value);
+    if (actions.childElementCount) side.appendChild(actions);
+    row.append(body, side);
+    return row;
+  }
+
+  function renderQuotaCenter(view) {
+    renderFreeTokenTiers();
+    const deals = view?.deals || [];
+    const collection = view?.collection;
+    const archived = collection?.badges.filter((badge) => badge.archived).length || 0;
+    const badges = new Map((collection?.badges || []).filter((badge) => !badge.archived).map((badge) => [badge.id, badge]));
+    const stats = collection?.stats;
+    const now = Date.now();
+    const estimate = availableEstimate(deals, badges, now);
+    ft("ft-estimate").textContent = estimate.count ? "≈ " + amountText(Math.round(estimate.total * 100)) : "—";
+    ft("ft-estimate-detail").textContent = estimate.count
+      ? estimate.count + " 项有估值 · 含待配置活动" : "暂无可计入的估值";
+    ft("ft-credited").textContent = amountText(stats?.claim_day_cents);
+    ft("ft-credited-detail").textContent = stats?.claim_day_unpriced ? stats.claim_day_unpriced + " 笔待折算"
+      : stats ? stats.claim_day_cents == null ? "暂无可折算的核验到账" : "按北京时间统计" : "本地记录暂不可用";
+    ft("ft-collection-count").textContent = collection
+      ? [...badges.values()].filter((badge) => badge.obtained_at).length + " / " + deals.length : "—";
+    ft("ft-collection-detail").textContent = archived
+      ? archived + " 项历史活动或独立签到记录" : collection ? "当前活动" : "";
+
+    const list = ft("freetokens-list");
+    const focusKey = list.contains(document.activeElement) ? document.activeElement.dataset.ftFocus : null;
+    const result = quotaPage(deals, badges, { ...freeTokensState, now });
+    freeTokensState.page = result.current;
+    ft("freetokens-count").textContent = (view && !view.error) || deals.length
+      ? "匹配 " + result.total + " 项" + (result.pages > 1 ? " · 第 " + result.current + " / " + result.pages + " 页" : "")
+      : "";
+    ft("ft-clear-search").hidden = !freeTokensState.query.trim();
     list.replaceChildren();
-    const visible = filterDeals(view.deals, {
-      tier: freeTokensState.tier,
-      query: freeTokensState.query,
-    });
-    if (!visible.length) {
-      const empty = document.createElement("div");
-      empty.className = "ft-empty";
-      empty.textContent = freeTokensState.query ? "没有匹配的额度" : "这一档暂时没有额度";
-      list.appendChild(empty);
-      return;
-    }
-    visible.forEach(function (deal) {
-      const row = document.createElement("div");
-      row.className = "ft-row";
-
-      row.appendChild(freeTokenAvatar(deal));
-
-      const body = document.createElement("div");
-      body.className = "ft-body";
-      const title = document.createElement("div");
-      title.className = "ft-title";
-      const kind = document.createElement("span");
-      kind.className = "ft-kind";
-      kind.textContent = kindLabel(deal.kind);
-      title.appendChild(kind);
-      const open = document.createElement("button");
-      open.type = "button";
-      open.className = "ft-open";
-      open.textContent = deal.title || deal.id || deal.provider;
-      open.title = (deal.detail || "") + (deal.url ? "\n" + deal.url : "");
-      open.onclick = function () { openFreeTokenDeal(deal); };
-      title.appendChild(open);
-      body.appendChild(title);
-
-      const meta = document.createElement("div");
-      meta.className = "ft-meta";
-      const provider = document.createElement("span");
-      provider.textContent = deal.provider + (
-        deal.qka_provider && deal.qka_provider !== deal.provider
-          ? " · " + deal.qka_provider
-          : ""
-      );
-      meta.appendChild(provider);
-      if (deal.label) {
-        const label = document.createElement("span");
-        label.textContent = deal.label;
-        meta.appendChild(label);
-      }
-      dealMeta(deal).forEach(function (text) {
-        const tag = document.createElement("span");
-        tag.className = "ft-tag";
-        tag.textContent = text;
-        meta.appendChild(tag);
+    if (result.rows.length) {
+      const groupRows = document.createElement("div");
+      groupRows.className = "ft-group-rows";
+      result.rows.forEach(function (deal, index) {
+        groupRows.appendChild(freeTokenRow(deal, badges.get(deal.id), view, now, index));
       });
-      if (deal.tier === "none") {
-        const tag = document.createElement("span");
-        tag.className = "ft-tag";
-        tag.textContent = "暂无插件";
-        meta.appendChild(tag);
-      }
-      body.appendChild(meta);
-      row.appendChild(body);
+      list.appendChild(groupRows);
+    } else {
+      const empty = document.createElement("p");
+      empty.className = "ft-empty";
+      empty.textContent = freeTokensState.loading ? "正在读取额度…" :
+        !view || (view.error && !view.stale) ? "额度暂不可用，请刷新重试。" :
+        freeTokensState.query ? "没有匹配的额度" : "当前范围暂无额度";
+      list.appendChild(empty);
+    }
+    if (focusKey) {
+      const target = Array.from(list.querySelectorAll("[data-ft-focus]")).find((node) => node.dataset.ftFocus === focusKey);
+      (target || ft("freetokens-search")).focus({ preventScroll: true });
+    }
+    ft("freetokens-pagination").hidden = result.pages < 2;
+    ft("ft-page-number").textContent = result.current + " / " + result.pages;
+    ft("ft-previous").disabled = result.current <= 1;
+    ft("ft-next").disabled = result.current >= result.pages;
+  }
 
-      const action = freeTokenActionButton(deal);
-      if (action) row.appendChild(action);
-      list.appendChild(row);
-    });
+  function renderFreeQuotaBadges() {
+    const collection = freeTokensState.data?.collection;
+    ft("ft-badge-list").innerHTML = collection
+      ? badgeMarkup(collection.badges, ft("ft-badge-filter").value, ft("ft-badge-search").value)
+      : '<p class="ft-empty">本地收藏暂不可用</p>';
+  }
+
+  function renderFreeTokens() {
+    const state = freeTokensState;
+    const view = state.data;
+    state.view = normalizeFreeTokenView(state.view);
+    freeTokensNav.hidden = !FREE_TOKEN_BADGES_PETS_ENABLED && !FREE_TOKEN_LEADERBOARD_ENABLED;
+    const collection = view?.collection;
+    const boardView = state.view === "board";
+    const board = state.board || collection;
+    if (collection) syncMainPetUnlocks(collection);
+    const sourceStamp = quotaDate(view?.server_now);
+    const fetchedStamp = quotaDate(view?.fetched_at);
+    ft("ft-nav-deals").textContent = view && !view.error ? view.deals?.length || 0 : "";
+    ft("ft-nav-gyms").textContent = collection ? collection.regular_earned + "/8" : "";
+    ft("freetokens-refresh").textContent = boardView ? "刷新统计" : "刷新额度";
+    ft("freetokens-refresh").disabled = boardView ? state.boardLoading : state.loading;
+    ft("freetokens-source").hidden = boardView;
+    ft("freetokens-updated").textContent = boardView ? "北京时间日界 · 本机数据" :
+      sourceStamp ? "来源更新 " + sourceStamp : fetchedStamp
+        ? "本机读取 " + fetchedStamp : state.loading ? "读取中" : "尚未加载";
+
+    const note = ft("freetokens-note");
+    note.textContent = boardView ? "" :
+      view?.stale || (state.requestError && view) ? "刷新失败，正在显示上次读取的额度。请刷新后再领取。" :
+      view?.error || state.requestError ? "暂时无法读取 AIHOT 数据，请刷新重试。" :
+      state.loading ? "正在读取免费额度…" : "";
+    note.hidden = !note.textContent;
+    const localNote = ft("freetokens-local-note");
+    localNote.textContent = boardView ? state.boardError ? "读取本机统计失败，请重试。" : "" : view?.collection_error || "";
+    localNote.hidden = !localNote.textContent;
+
+    if (state.view === "center") renderQuotaCenter(view);
+    if (state.view === "deck") {
+      const deck = collection ? collectionMarkup(collection, mainPetId) : null;
+      ft("ft-deck-overview").innerHTML = deck?.overview || "";
+      ft("ft-gym-list").innerHTML = deck?.gyms || "";
+      ft("ft-pet-list").innerHTML = deck?.pets || "";
+      renderFreeQuotaBadges();
+    }
+    if (boardView) {
+      const boardMetric = state.metric;
+      const boardPeriod = state.period;
+      ft("ft-board-result").innerHTML = board
+        ? boardMarkup(board, boardPeriod, state.chartMode)
+        : '<p class="ft-empty">' + (state.boardLoading ? "正在读取本机统计…" : "本机成绩暂不可用") + '</p>';
+      ft("ft-leaderboard-table").innerHTML = board
+        ? leaderboardMarkup(board, boardMetric, boardPeriod)
+        : "";
+      ft("ft-board-method").textContent = boardMethod(boardMetric);
+    }
+  }
+
+  async function loadFreeQuotaBoard() {
+    if (freeTokensState.boardLoading) return;
+    freeTokensState.boardLoading = true;
+    renderFreeTokens();
+    try {
+      freeTokensState.board = asJSON(await Call.ByName("qka/internal/gui.BoundService.FreeTokensLeaderboard"));
+      freeTokensState.boardError = false;
+    } catch (_) {
+      freeTokensState.boardError = true;
+    } finally {
+      freeTokensState.boardLoading = false;
+      if (freeTokensState.view === "board") renderFreeTokens();
+    }
   }
 
   async function loadFreeTokens(force) {
-    if (freeTokensState.loading) return;
+    if (freeTokensState.loading || freeTokensState.confirming) return;
     freeTokensState.loading = true;
-    const refresh = document.getElementById("freetokens-refresh");
-    if (refresh) refresh.disabled = true;
+    const refresh = ft("freetokens-refresh");
+    refresh.disabled = true;
+    if (!freeTokensState.data) renderFreeTokens();
     try {
       freeTokensState.data = asJSON(await Bound.FreeTokensGet(Boolean(force)));
+      freeTokensState.requestError = false;
     } catch (_) {
-      const note = document.getElementById("freetokens-note");
-      if (note) {
-        note.hidden = false;
-        note.textContent = "暂时无法读取 AIHOT 数据，请稍后再试。";
-      }
+      freeTokensState.requestError = true;
     } finally {
       freeTokensState.loading = false;
-      if (refresh) refresh.disabled = false;
+      refresh.disabled = false;
       renderFreeTokens();
+    }
+    const collection = freeTokensState.data?.collection;
+    if (document.getElementById("freetokens").classList.contains("active") &&
+        freeTokensState.view === "deck" && collection?.regular_earned === 8 && !collection.rocket_revealed &&
+        !freeTokenDialog.open) {
+      showFreeTokenRocket(collection);
     }
   }
 
-  document.getElementById("freetokens-search").addEventListener("input", function () {
-    freeTokensState.query = this.value;
-    renderFreeTokens();
+  function showFreeTokenRocket(collection) {
+    if (collection.regular_earned !== 8) return;
+    freeTokenModal("火箭队组合已解锁",
+      "<p>八座常规道馆已全部解锁。武藏、小次郎和喵喵已加入图鉴，组合立绘待提供。</p>");
+    if (collection.rocket_revealed) return;
+    Call.ByName("qka/internal/gui.BoundService.FreeTokensReveal").then(function () {
+      collection.rocket_revealed = true;
+    }).catch(function () {
+      freeTokenNotice("彩蛋已解锁，本次查看状态未保存。");
+    });
+  }
+
+  ft("freetokens").addEventListener("click", function (event) {
+    const button = event.target.closest("button");
+    if (!button) return;
+    const dataset = button.dataset;
+    const view = freeTokensState.data;
+    const collection = view?.collection;
+    if (dataset.ftView && freeTokensState.view !== dataset.ftView) {
+      freeTokensState.view = normalizeFreeTokenView(dataset.ftView);
+      this.querySelectorAll("[data-ft-view]").forEach(function (item) {
+        const selected = item.dataset.ftView === dataset.ftView;
+        if (selected) item.setAttribute("aria-current", "page");
+        else item.removeAttribute("aria-current");
+        ft("ft-" + item.dataset.ftView).hidden = !selected;
+      });
+      scrollFreeTokensToTop();
+      renderFreeTokens();
+      if (freeTokensState.view === "board") void loadFreeQuotaBoard();
+      else if (freeTokensState.view === "deck") void loadFreeTokens(false);
+    } else if (Object.hasOwn(dataset, "ftGymRules")) {
+      freeTokenModal("道馆解锁规则", gymRulebook(collection));
+    } else if (dataset.ftTier) {
+      freeTokensState.tier = dataset.ftTier;
+      freeTokensState.page = 1;
+      renderQuotaCenter(view);
+    } else if (dataset.ftGym && collection) {
+      const gym = collection.gyms.find((item) => item.id === dataset.ftGym);
+      if (gym) freeTokenModal(gym.claims || gym.earned_at ? gym.name : "隐藏道馆", gymDetail(gym, collection));
+    } else if (dataset.ftPet && collection) {
+      const pet = petDetail(dataset.ftPet, collection, mainPetId);
+      const actions = pet.selectable ? [freeTokenButton("设为桌面伙伴", function () {
+        selectMainPet(dataset.ftPet);
+        freeTokenDialog.close();
+        renderFreeTokens();
+        freeTokenNotice("当前伙伴已切换为" + pet.title + "。");
+      }, "accent")] : [];
+      freeTokenModal(pet.title, pet.body, actions);
+    } else if (dataset.ftBadge && collection) {
+      const badge = collection.badges.find((item) => item.id === dataset.ftBadge);
+      const deal = view.deals?.find((item) => item.id === dataset.ftBadge);
+      if (deal) showFreeTokenDeal(deal, badge);
+      else if (badge) freeTokenModal(badge.title, badgeDetail(badge));
+    } else if (Object.hasOwn(dataset, "ftRocket") && collection) {
+      showFreeTokenRocket(collection);
+    } else if (dataset.ftChart) {
+      freeTokensState.chartMode = dataset.ftChart;
+      renderFreeTokens();
+    } else if (dataset.ftMetric) {
+      freeTokensState.metric = dataset.ftMetric;
+      this.querySelectorAll("[data-ft-metric]").forEach(function (item) {
+        item.setAttribute("aria-pressed", String(item.dataset.ftMetric === freeTokensState.metric));
+      });
+      renderFreeTokens();
+    } else if (dataset.ftPeriod) {
+      freeTokensState.period = dataset.ftPeriod;
+      this.querySelectorAll("[data-ft-period]").forEach(function (item) {
+        item.setAttribute("aria-pressed", String(item.dataset.ftPeriod === freeTokensState.period));
+      });
+      renderFreeTokens();
+    }
   });
-  document.getElementById("freetokens-refresh").addEventListener("click", function () {
-    loadFreeTokens(true);
+
+  function applyFreeTokenSearch() {
+    freeTokensState.query = ft("freetokens-search").value;
+    freeTokensState.page = 1;
+    renderQuotaCenter(freeTokensState.data);
+  }
+  ft("freetokens-search").addEventListener("input", function (event) {
+    if (!event.isComposing) applyFreeTokenSearch();
   });
-  document.getElementById("freetokens-source").addEventListener("click", function () {
-    Bound.OpenURL("https://aihot.news/free-tokens").catch(function () {});
+  ft("ft-clear-search").onclick = function () {
+    ft("freetokens-search").value = "";
+    applyFreeTokenSearch();
+    ft("freetokens-search").focus({ preventScroll: true });
+  };
+  ft("freetokens-sort").addEventListener("change", function () {
+    freeTokensState.sort = this.value;
+    freeTokensState.page = 1;
+    renderQuotaCenter(freeTokensState.data);
   });
-  renderFreeTokenTiers();
+  function moveFreeTokenPage(delta) {
+    freeTokensState.page += delta;
+    renderQuotaCenter(freeTokensState.data);
+  }
+  ft("ft-previous").onclick = function () { moveFreeTokenPage(-1); };
+  ft("ft-next").onclick = function () { moveFreeTokenPage(1); };
+  ft("ft-badge-search").addEventListener("input", function (event) {
+    if (!event.isComposing) renderFreeQuotaBadges();
+  });
+  ft("ft-badge-filter").addEventListener("change", renderFreeQuotaBadges);
+  ft("freetokens-refresh").onclick = function () {
+    if (freeTokensState.view === "board") void loadFreeQuotaBoard();
+    else void loadFreeTokens(true);
+  };
+  ft("freetokens-source").addEventListener("click", openFreeTokenURL);
+  ft("ft-board-rules").onclick = function () {
+    freeTokenModal("统计规则",
+      "<p>日榜按北京时间划分。领取榜只统计供应商核验到账，缺少可靠折算的记录单列。</p>" +
+      "<p>消耗统计来自本机已完成的 Agent 响应，覆盖范围随采集可用性变化。</p>" +
+      "<p>速度为有效输出 Token 除以生成时长之和。至少需要 3 个有效样本及 1,000 个输出 Token。</p>" +
+      "<p>跨用户榜单未开放。本机成绩保存在当前设备。</p>");
+  };
 
   document.getElementById("schedule-interval").addEventListener("change", saveScheduleConfig);
   document.getElementById("schedule-action").addEventListener("change", saveScheduleConfig);
