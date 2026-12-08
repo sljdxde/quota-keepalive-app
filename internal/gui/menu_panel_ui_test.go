@@ -769,15 +769,21 @@ func TestSpeedTrendDrawsAxes(t *testing.T) {
 		`export function niceCeil(`,
 		`export function axisPlan(`,
 		`export function mapTrendPoints(`,
+		`export function monotoneTangents(`,
 		`function drawTrendAxes(`,
-		`function drawEmptyHint(`,
 		`function clockLabel(`,
 		// 横轴刻度用真实时间戳，断档处留空。
 		`useTime`,
-		// 空态不能画网格与峰值虚线，否则会穿过提示文字。
+		// 空态不画网格与峰值虚线，避免只剩一条悬空的虚线。
 		`grid: values.length >= 2 && hasTimeAxis`,
 		`peak > 0 && hasTimeAxis`,
 	)
+	if strings.Contains(viz, "采样不足") {
+		t.Fatal("趋势图空态不应再显示「采样不足」文案")
+	}
+	if strings.Contains(viz, "fillText(unit, 0, 0)") {
+		t.Fatal("纵轴左侧不应再画 tok/s 单位文字")
+	}
 	if strings.Contains(viz, "const { plot, height, maxValue, unit, times, now, hasTimeAxis, theme, grid } = options;\n  const ticks = 3;") {
 		t.Fatal("刻度数量必须来自 axisPlan，不能在绘图里写死")
 	}

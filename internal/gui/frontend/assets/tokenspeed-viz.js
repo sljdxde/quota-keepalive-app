@@ -267,23 +267,57 @@ export function drawLedStrip(canvas, options) {
   }
 }
 
-// traceSmoothPath 用 Catmull-Rom 转三次贝塞尔，把折线画成连续曲线。
-// 单调的采样点不会被拉出过冲，视觉上像 TokenTracker 的平滑面积图。
+// monotoneTangents 计算单调三次 Hermite（Fritsch–Carlson）的切线斜率。
+// 相邻斜率取加权调和平均，并在斜率变号/归零处收敛到 0：
+// 采样单调升降时不会过冲，平段也不会出现多余起伏。
+export function monotoneTangents(points) {
+  if (!Array.isArray(points) || points.length < 2) return [];
+  const spans = [];
+  const slopes = [];
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const span = points[i + 1].x - points[i].x;
+    spans.push(span);
+    slopes.push(span > 0 ? (points[i + 1].y - points[i].y) / span : 0);
+  }
+  const tangents = new Array(points.length).fill(0);
+  tangents[0] = slopes[0];
+  tangents[points.length - 1] = slopes[slopes.length - 1];
+  for (let i = 1; i < points.length - 1; i += 1) {
+    const left = slopes[i - 1];
+    const right = slopes[i];
+    if (left === 0 || right === 0 || left * right < 0) {
+      tangents[i] = 0;
+      continue;
+    }
+    const w1 = 2 * spans[i] + spans[i - 1];
+    const w2 = spans[i] + 2 * spans[i - 1];
+    tangents[i] = (w1 + w2) / (w1 / left + w2 / right);
+  }
+  return tangents;
+}
+
+// traceSmoothPath 用单调三次 Hermite 把折线画成平滑曲线，避免生硬的折角。
 function traceSmoothPath(ctx, points) {
   if (!points.length) return;
+  if (points.length === 1) {
+    ctx.moveTo(points[0].x, points[0].y);
+    return;
+  }
+  const spans = [];
+  for (let i = 0; i < points.length - 1; i += 1) {
+    spans.push(points[i + 1].x - points[i].x);
+  }
+  const tangents = monotoneTangents(points);
   ctx.moveTo(points[0].x, points[0].y);
   for (let i = 0; i < points.length - 1; i += 1) {
-    const p0 = points[i - 1] || points[i];
-    const p1 = points[i];
-    const p2 = points[i + 1];
-    const p3 = points[i + 2] || p2;
+    const third = spans[i] / 3;
     ctx.bezierCurveTo(
-      p1.x + (p2.x - p0.x) / 6,
-      p1.y + (p2.y - p0.y) / 6,
-      p2.x - (p3.x - p1.x) / 6,
-      p2.y - (p3.y - p1.y) / 6,
-      p2.x,
-      p2.y
+      points[i].x + third,
+      points[i].y + tangents[i] * third,
+      points[i + 1].x - third,
+      points[i + 1].y - tangents[i + 1] * third,
+      points[i + 1].x,
+      points[i + 1].y
     );
   }
 }
@@ -326,7 +360,7 @@ export function drawSparkline(canvas, series, options) {
   const tickStep = axis.step;
   const niceMax = axis.max;
   const plot = drawAxis
-    ? { left: 34, right: width - 4, top: 14, bottom: height - 15 }
+    ? { left: 34, right: width - 4, top: 14, bottom: height - 18 }
     : { left: 0, right: width, top: 2, bottom: height - 3 };
   const plotW = Math.max(1, plot.right - plot.left);
   const plotH = Math.max(1, plot.bottom - plot.top);
@@ -336,6 +370,8 @@ export function drawSparkline(canvas, series, options) {
   const firstTime = Number(times[0]) || 0;
   const lastTime = Number(times[times.length - 1]) || 0;
   const timeSpan = firstTime > 0 && lastTime > firstTime;
+  // 采样窗口不足一分钟时，只显示时分会出现三个相同刻度，改成带秒。
+  const showSeconds = timeSpan && lastTime - firstTime < 60 * 1000;
   const hasTimeAxis = drawAxis && values.length >= 2 && timeSpan;
 
   if (drawAxis) {
@@ -346,12 +382,11 @@ export function drawSparkline(canvas, series, options) {
       maxValue: niceMax,
       tickStep: tickStep,
       ticks: axisTicks,
-      unit: unit,
       times: times,
       now: now,
       hasTimeAxis: hasTimeAxis,
       theme: theme,
-      // 空态只画轴线与刻度，不铺网格：中间要放提示语，不能有线条穿过文字。
+      // 空态只画轴线与刻度，不铺网格，保持干净。
       grid: values.length >= 2 && hasTimeAxis,
     });
   }
@@ -388,7 +423,7 @@ export function drawSparkline(canvas, series, options) {
     ctx.stroke();
   }
 
-  // 空态不画峰值虚线：它会横穿中间的提示文字。
+  // 空态不画峰值虚线，避免只剩一条悬空的虚线。
   if (Number.isFinite(peak) && peak > 0 && hasTimeAxis) {
     const y = plot.bottom - (peak / niceMax) * plotH;
     ctx.setLineDash([4, 4]);
@@ -401,15 +436,10 @@ export function drawSparkline(canvas, series, options) {
     ctx.setLineDash([]);
   }
 
-  // 空态提示最后画，保证压在最上层，不会被网格或峰值虚线穿过去。
-  if (!hasTimeAxis) {
-    drawEmptyHint(ctx, plot, theme);
-  }
-
   // 曲线是纯视觉元素：把坐标范围交给读屏，别让人只听到一个空图。
   if (canvas.setAttribute && values.length >= 2) {
-    const from = hasTimeAxis ? clockLabel(Number(times[0])) : "开始";
-    const to = hasTimeAxis ? clockLabel(Number(times[times.length - 1])) : "现在";
+    const from = hasTimeAxis ? clockLabel(Number(times[0]), showSeconds) : "开始";
+    const to = hasTimeAxis ? clockLabel(Number(times[times.length - 1]), showSeconds) : "现在";
     canvas.setAttribute(
       "aria-label",
       "速率曲线 " + from + " 至 " + to + "，纵轴 0 到 " +
@@ -429,35 +459,7 @@ function axisColors(canvas) {
     text: read("--faint", "#64748b"),
     grid: read("--line", "rgba(100,116,139,.2)"),
     peak: read("--amber", "#b45309"),
-    plate: read("--card", "#ffffff"),
   };
-}
-
-// drawEmptyHint 在图形区中间画一条带底衬的提示，避免文字与网格/虚线重叠。
-function drawEmptyHint(ctx, plot, theme) {
-  const text = "采样不足，等待更多数据";
-  ctx.save();
-  ctx.font = '9px -apple-system, "SF Pro Text", "PingFang SC", system-ui, sans-serif';
-  ctx.textBaseline = "middle";
-  ctx.textAlign = "center";
-  const textWidth = ctx.measureText(text).width;
-  const centerX = plot.left + (plot.right - plot.left) / 2;
-  const centerY = plot.top + (plot.bottom - plot.top) / 2;
-  const padX = 7;
-  const padY = 4;
-  const boxW = textWidth + padX * 2;
-  const boxH = 11 + padY * 2;
-  ctx.fillStyle = theme.plate;
-  if (ctx.roundRect) {
-    ctx.beginPath();
-    ctx.roundRect(centerX - boxW / 2, centerY - boxH / 2, boxW, boxH, 5);
-    ctx.fill();
-  } else {
-    ctx.fillRect(centerX - boxW / 2, centerY - boxH / 2, boxW, boxH);
-  }
-  ctx.fillStyle = theme.text;
-  ctx.fillText(text, centerX, centerY);
-  ctx.restore();
 }
 
 // niceCeil 把上限抬到 1/2/2.5/5 × 10^n 的整档，纵轴刻度才不会是 1,238 这种。
@@ -532,50 +534,49 @@ function trimZero(value) {
   return String(Math.round(value * 10) / 10);
 }
 
-function clockLabel(ms) {
+function clockLabel(ms, withSeconds = false) {
   const date = new Date(ms);
   return date.toLocaleTimeString("zh-CN", {
     hour: "2-digit",
     minute: "2-digit",
+    ...(withSeconds ? { second: "2-digit" } : {}),
     hour12: false,
   });
 }
 
-// drawTrendAxes 画纵轴刻度（含单位）、横轴时间刻度与浅网格。
+// drawTrendAxes 画纵轴刻度、横向网格与横轴时间刻度。
 // 轴线与文字都用 currentColor 的派生色，暗色主题下自动跟着变。
 function drawTrendAxes(ctx, options) {
-  const { plot, tickStep, ticks, unit, times, now, hasTimeAxis, theme, grid } = options;
+  const { plot, tickStep, ticks, times, now, hasTimeAxis, theme, grid } = options;
   ctx.font = '9px -apple-system, "SF Pro Text", "PingFang SC", system-ui, sans-serif';
-  ctx.textBaseline = "middle";
-  ctx.textAlign = "right";
   ctx.lineWidth = 1;
-  ctx.globalAlpha = 1;
+  ctx.lineCap = "round";
 
   for (let i = 0; i <= ticks; i += 1) {
     const value = tickStep * i;
     const y = plot.bottom - (i / ticks) * (plot.bottom - plot.top);
-    if (grid) {
-      ctx.globalAlpha = 0.55;
+    // 网格用短虚线并向上逐级变淡，读数时不会和曲线抢注意力。
+    if (grid && i > 0) {
+      ctx.save();
+      ctx.globalAlpha = i === ticks ? 0.26 : 0.4;
       ctx.strokeStyle = theme.grid;
+      ctx.setLineDash([2, 5]);
       ctx.beginPath();
       ctx.moveTo(plot.left, Math.round(y) + 0.5);
       ctx.lineTo(plot.right, Math.round(y) + 0.5);
       ctx.stroke();
-      ctx.globalAlpha = 1;
+      ctx.restore();
     }
+    ctx.globalAlpha = i === 0 ? 0.9 : 0.62;
     ctx.fillStyle = theme.text;
-    ctx.fillText(formatTick(value), plot.left - 5, y);
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    ctx.fillText(formatTick(value), plot.left - 6, y);
+    ctx.globalAlpha = 1;
   }
 
-  // 单位放在纵轴顶端，读图时不用猜这排数字是什么。
-  ctx.textAlign = "left";
-  ctx.textBaseline = "top";
-  ctx.fillStyle = theme.text;
-  ctx.fillText(unit, 0, 0);
-
   // 横轴：底边基线 + 起/中/止三个时间刻度。
-  ctx.textBaseline = "middle";
-  ctx.globalAlpha = 0.8;
+  ctx.globalAlpha = 0.75;
   ctx.strokeStyle = theme.grid;
   ctx.beginPath();
   ctx.moveTo(plot.left, plot.bottom + 0.5);
@@ -589,19 +590,27 @@ function drawTrendAxes(ctx, options) {
 
   const first = Number(times[0]);
   const last = Number(times[times.length - 1]) || now;
+  const withSeconds = last - first < 60 * 1000;
   const mid = first + (last - first) / 2;
   const marks = [
     { x: plot.left, align: "left", at: first },
     { x: plot.left + (plot.right - plot.left) / 2, align: "center", at: mid },
     { x: plot.right, align: "right", at: last },
   ];
-  ctx.fillStyle = theme.text;
-  ctx.textBaseline = "top";
   marks.forEach((mark) => {
+    ctx.globalAlpha = 0.55;
+    ctx.strokeStyle = theme.grid;
+    ctx.beginPath();
+    ctx.moveTo(mark.x, plot.bottom + 1);
+    ctx.lineTo(mark.x, plot.bottom + 4);
+    ctx.stroke();
+    ctx.globalAlpha = 0.62;
+    ctx.fillStyle = theme.text;
     ctx.textAlign = mark.align;
-    ctx.fillText(clockLabel(mark.at), mark.x, plot.bottom + 4);
+    ctx.textBaseline = "top";
+    ctx.fillText(clockLabel(mark.at, withSeconds), mark.x, plot.bottom + 7);
   });
-
+  ctx.globalAlpha = 1;
 }
 
 /**

@@ -7,6 +7,7 @@ import {
   formatSpeed,
   formatTick,
   mapTrendPoints,
+  monotoneTangents,
   niceCeil,
 } from "../frontend/assets/tokenspeed-viz.js";
 
@@ -131,4 +132,24 @@ test("trend points clamp negative and invalid samples to the baseline", function
 
 test("trend points return nothing for an empty series", function () {
   assert.deepEqual(mapTrendPoints([], [], { width: 100, height: 50 }), []);
+});
+
+test("smooth curve tangents flatten plateaus and peaks without overshoot", function () {
+  const flat = monotoneTangents([
+    { x: 0, y: 10 }, { x: 10, y: 10 }, { x: 20, y: 10 },
+  ]);
+  assert.deepEqual(flat, [0, 0, 0]);
+
+  const peak = monotoneTangents([
+    { x: 0, y: 0 }, { x: 10, y: 10 }, { x: 20, y: 0 },
+  ]);
+  assert.equal(peak[1], 0, "波峰处切线归零，曲线不会冲过峰值");
+  assert.ok(peak[0] > 0 && peak[2] < 0);
+
+  const rising = monotoneTangents([
+    { x: 0, y: 0 }, { x: 10, y: 5 }, { x: 20, y: 20 },
+  ]);
+  assert.ok(rising.every(function (tangent) { return tangent >= 0; }));
+  assert.deepEqual(monotoneTangents([]), []);
+  assert.deepEqual(monotoneTangents([{ x: 0, y: 0 }]), []);
 });
