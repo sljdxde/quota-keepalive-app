@@ -30,6 +30,9 @@ type ReleaseInfo struct {
 	URL     string `json:"url"`
 	SHA256  string `json:"sha256"`
 	Name    string `json:"name,omitempty"`
+	// MirrorPrefix 是运行时提示：记录本次 feed 实际走通的镜像前缀，安装包
+	// 下载优先复用同一条链路。它不属于发布 feed，也不会写进 staged.json。
+	MirrorPrefix string `json:"-"`
 }
 
 // Plan 是 dry-run 计划。

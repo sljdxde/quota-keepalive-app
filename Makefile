@@ -7,6 +7,11 @@
 # 发行脚本在 RELEASE=1 或 CI 环境下会拒绝 git describe/dev 兜底。
 VERSION ?= $(shell cat VERSION 2>/dev/null)
 WINVER  := $(shell echo $(VERSION) | sed -E 's/^v//; s/[^0-9.].*//')
+# 镜像体检要下载「已经发布」的安装包：发版时新版本还没上传，镜像上只有
+# 旧版本制品。所以取最新的、且不等于当前 VERSION 的 tag——发版时 HEAD 往往
+# 已经打了新 tag，直接用 git describe 会拿到尚未上传的新版本，探测必然 404。
+PROBE_VERSION ?= $(shell for t in $$(git tag --sort=-version:refname 2>/dev/null); do \
+	v=$$(printf '%s' "$$t" | sed 's/^v//'); [ "$$v" = "$(VERSION)" ] || { echo "$$v"; break; }; done)
 WIN_ARCH ?= all
 DIST    ?= dist
 PKG     := ./cmd/qka
@@ -24,7 +29,8 @@ endif
 
 .PHONY: build-darwin-arm64 build-darwin-amd64 build-linux build-windows \
 	build-windows-cli release-windows release-macos-arm64 release-macos-amd64 \
-	release-macos release-feed release-all release test vet fmt bench
+	release-macos release-feed release-all release test vet fmt bench clean-apps \
+	check-mirrors mirror-rank
 
 build-darwin-arm64:
 	CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -trimpath \
@@ -83,7 +89,9 @@ release-macos-amd64:
 release-macos: release-macos-arm64 release-macos-amd64
 
 # 完整发布必须同时具备 macOS 双架构与 Windows 双架构制品。
-release-all: release-macos release-windows release-feed
+# 顺序很重要：先按实测重排镜像列表（顺序会被编译进二进制），再打包，
+# 最后汇总 feed；否则发出去的包还带着上一次的旧排序。
+release-all: mirror-rank release-macos release-windows release-feed
 
 release: release-macos
 
@@ -92,6 +100,35 @@ test:
 
 vet:
 	go vet ./...
+
+# 体检国内加速镜像并按成功率排序。默认只打印报告，不改文件。
+#   make check-mirrors          体检：feed + 4MB 分片，全部并发
+#   make check-mirrors WRITE=1  按结果重排源码
+check-mirrors:
+	@VERSION="$(if $(PROBE_VERSION),$(PROBE_VERSION),$(VERSION))" \
+		scripts/check-mirrors.sh $(if $(WRITE),--write)
+
+# 发版前的自动重排：用上一个已发布版本探测（新版本还没上传），把顺序写回
+# 源码，并跑一遍相关测试确认没有改坏。探测失败（全部镜像不可用/断网）时
+# 默认保留旧顺序继续发版，只打印警告；要让它阻塞发布请传 MIRRORS_STRICT=1。
+mirror-rank:
+	@version="$(if $(PROBE_VERSION),$(PROBE_VERSION),$(VERSION))"; \
+	if [ -z "$$version" ]; then \
+		echo "!! 找不到可体检的已发布版本（没有 git tag），跳过镜像重排"; \
+		exit 0; \
+	fi; \
+	echo "==> 按 $$version 的实测结果重排国内镜像"; \
+	if VERSION="$$version" scripts/check-mirrors.sh --write; then \
+		go test ./internal/selfupdate ./internal/app ./cmd/releasefeed; \
+		if ! git diff --quiet -- internal/selfupdate/service.go; then \
+			echo "!! 镜像顺序已更新，记得提交后再发版（否则下一个 tag 会漏掉这次调整）"; \
+		fi; \
+	elif [ "$(MIRRORS_STRICT)" = "1" ]; then \
+		echo "!! 镜像体检失败，MIRRORS_STRICT=1 要求中止发布" >&2; \
+		exit 1; \
+	else \
+		echo "!! 镜像体检失败，保留现有顺序继续发版；加 MIRRORS_STRICT=1 可改为中止"; \
+	fi
 
 # 本地性能基线：只跑 Benchmark，不进入 CI（CI 机器噪声大，阈值会抖）。
 # 覆盖三点：空闲轮询的 stat 快路径、零变化写库、速度快照指纹。

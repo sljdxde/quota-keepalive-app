@@ -50,6 +50,36 @@ const (
 	feedHedgeDelay = 3 * time.Second
 )
 
+// domesticMirrors 是按优先级排列的国内 GitHub 加速前缀。镜像只改变下载
+// 前缀，版本与 SHA-256 仍由官方 feed 校验；任何镜像返回的字节对不上哈希
+// 都会被丢弃并换下一个源，所以多接几个镜像不会扩大篡改面。
+//
+// 顺序由 scripts/check-mirrors.sh 实测生成：先看 feed 与 4MB 安装包分片的
+// 成功率，成功率相同再按吞吐量。排名靠前只代表当下更可靠，公共代理会不定期
+// 挂掉，运行时失败即自动跳过，官方源始终兜底。重排请跑 `make mirror-rank`
+// 或 `make check-mirrors WRITE=1`。
+//
+// 最近一次体检：2026-12-08，版本 0.2.17，feed + 4MB 分片探测。
+var domesticMirrors = []string{
+	"https://gh.noki.icu/",
+	"https://gh-proxy.org/",
+	"https://github.mlmle.cn/",
+	"https://fastgit.cc/",
+	"https://git.669966.xyz/",
+	"https://github.788787.xyz/",
+	"https://github.880824.xyz/",
+	"https://gh-proxy.com/",
+	"https://ghproxy.xzhouqd.com/",
+	"https://github.ihnic.com/",
+	"https://github.ednovas.xyz/",
+	DomesticMirror,
+}
+
+// DomesticMirrorPrefixes 返回内置国内镜像前缀的副本，避免调用方改到全局表。
+func DomesticMirrorPrefixes() []string {
+	return append([]string(nil), domesticMirrors...)
+}
+
 var (
 	// feedTimeout 限制一次 feed 检查的总时长。走国内镜像时首字节可能要等
 	// 十几秒；旧实现把所有请求都塞进 30s 的 Client.Timeout，慢速检查与
@@ -137,7 +167,11 @@ type Service struct {
 	Mirror string
 	// MirrorPrefix 是前缀式镜像（如 https://ghfast.top/）：拼在完整 GitHub
 	// 地址前面，同时作用于 feed 与安装包。
-	MirrorPrefix   string
+	MirrorPrefix string
+	// MirrorPrefixes 是按优先级排列的前缀式镜像，生产环境使用内置的多个
+	// 国内加速域名；MirrorPrefix 保留给环境变量与单测覆盖，二者同时设置时
+	// 以 MirrorPrefix 为准。
+	MirrorPrefixes []string
 	StateDir       string
 	Client         HTTPDoer
 	Platform       string
@@ -169,34 +203,87 @@ func New(currentVersion, configDir string) *Service {
 }
 
 func (s *Service) feedURL() string {
-	if value := strings.TrimSpace(s.FeedURL); value != "" {
-		return value
-	}
-	if prefix := strings.TrimSpace(s.MirrorPrefix); prefix != "" {
-		if mirrored, err := prefixMirror(DefaultFeedURL, prefix); err == nil {
-			return mirrored
-		}
-	}
-	return DefaultFeedURL
+	return s.feedSources()[0].url
 }
 
-// feedCandidates 返回 feed 的候选地址，按优先级排列：主地址在前，官方源在
-// 后兜底。
+// mirrorPrefixes 返回本次可用的前缀式镜像。MirrorPrefix 是旧的单镜像覆盖，
+// 优先级高于 MirrorPrefixes；生产环境只设置 MirrorPrefixes。
+func (s *Service) mirrorPrefixes() []string {
+	// 显式 FeedURL 可能根本不是 GitHub（开发/自建源），不要擅自把它的
+	// 制品地址套上 GitHub 加速前缀；旧的单镜像覆盖仍保留给兼容场景。
+	if strings.TrimSpace(s.FeedURL) != "" {
+		if value := strings.TrimSpace(s.MirrorPrefix); value != "" {
+			return []string{value}
+		}
+		return nil
+	}
+	if value := strings.TrimSpace(s.MirrorPrefix); value != "" {
+		return []string{value}
+	}
+	out := make([]string, 0, len(s.MirrorPrefixes))
+	seen := make(map[string]struct{}, len(s.MirrorPrefixes))
+	for _, raw := range s.MirrorPrefixes {
+		prefix := strings.TrimSpace(raw)
+		if prefix == "" {
+			continue
+		}
+		if _, ok := seen[prefix]; ok {
+			continue
+		}
+		seen[prefix] = struct{}{}
+		out = append(out, prefix)
+	}
+	return out
+}
+
+// feedSource 是一个 feed 候选地址；mirror 为空表示官方源或显式覆盖地址。
+type feedSource struct {
+	url    string
+	mirror string
+}
+
+// feedSources 返回 feed 的候选地址，按优先级排列：多个国内镜像在前，官方
+// 源在后兜底。显式配置 FeedURL 时只使用该地址（开发/受控测试覆盖）。
+func (s *Service) feedSources() []feedSource {
+	if value := strings.TrimSpace(s.FeedURL); value != "" {
+		return []feedSource{{url: value}}
+	}
+	prefixes := s.mirrorPrefixes()
+	sources := make([]feedSource, 0, len(prefixes)+1)
+	seen := make(map[string]struct{}, len(prefixes)+1)
+	for _, prefix := range prefixes {
+		mirrored, err := prefixMirror(DefaultFeedURL, prefix)
+		if err != nil {
+			continue
+		}
+		if _, ok := seen[mirrored]; ok {
+			continue
+		}
+		seen[mirrored] = struct{}{}
+		sources = append(sources, feedSource{
+			url:    mirrored,
+			mirror: strings.TrimRight(strings.TrimSpace(prefix), "/"),
+		})
+	}
+	if _, ok := seen[DefaultFeedURL]; !ok {
+		sources = append(sources, feedSource{url: DefaultFeedURL})
+	}
+	return sources
+}
+
+// feedCandidates 返回 feed 的候选地址列表，便于测试与诊断。
 //
 // 「国内镜像源」是加速选项，不是唯一入口。镜像域名一旦抽风（DNS 解析失败、
 // 被墙、代理故障），只试镜像就会让「检查更新」彻底不可用——用户看到的是
 // 一个看不懂的网络错误，而不是「换个源也能查」。所以这里始终把官方源作为
 // 回退目标：镜像不通就自动走官方，只在两边都失败时才报错。
 func (s *Service) feedCandidates() []string {
-	primary := s.feedURL()
-	official := DefaultFeedURL
-	if value := strings.TrimSpace(s.FeedURL); value != "" {
-		official = value
+	sources := s.feedSources()
+	out := make([]string, len(sources))
+	for i, source := range sources {
+		out[i] = source.url
 	}
-	if primary == official {
-		return []string{primary}
-	}
-	return []string{primary, official}
+	return out
 }
 
 func (s *Service) client() HTTPDoer {
@@ -255,15 +342,25 @@ func (s *Service) fetchRelease(ctx context.Context) (Status, Release, error) {
 	// 走了回退地址就明说：镜像是默认开启的选项，用户有权知道它此刻不通，
 	// 免得以为「一直走镜像」没问题。
 	note := ""
-	if feed.usedFallback && feed.mirrorFailed {
-		note = "国内镜像不可用，已改用官方源；"
-	} else if feed.usedFallback {
-		note = "国内镜像较慢，已改用官方源；"
+	if feed.usedFallback {
+		if feed.mirrorFailed {
+			note = "国内镜像不可用，已改用官方源；"
+		} else {
+			note = "国内镜像较慢，已改用官方源；"
+		}
 	}
 	release, err := selectRelease(feed.body, s.platform(), s.CurrentVersion, s.Mirror)
-	if err == nil && strings.TrimSpace(s.MirrorPrefix) != "" {
-		if mirrored, mirrorErr := prefixMirror(release.URL, s.MirrorPrefix); mirrorErr == nil {
-			release.URL = mirrored
+	if err == nil {
+		mirrorPrefix := strings.TrimSpace(feed.mirror)
+		if mirrorPrefix == "" {
+			mirrorPrefix = strings.TrimSpace(s.MirrorPrefix)
+		}
+		if mirrorPrefix != "" {
+			mirrored, mirrorErr := prefixMirror(release.URL, mirrorPrefix)
+			if mirrorErr == nil {
+				release.URL = mirrored
+				release.MirrorPrefix = mirrorPrefix
+			}
 		}
 	}
 	if errors.Is(err, ErrNoUpdate) {
@@ -284,33 +381,40 @@ func (s *Service) fetchRelease(ctx context.Context) (Status, Release, error) {
 // feedResult 是一次 feed 拉取的结果。
 type feedResult struct {
 	body []byte
-	// usedFallback 表示用的是回退地址（主地址没成功）。
+	// mirror 是实际成功的镜像前缀；空字符串表示走的是官方源或显式覆盖地址。
+	mirror string
+	// usedFallback 表示配置了镜像但最终用了官方源。
 	usedFallback bool
-	// mirrorFailed 表示主地址是真的失败了，而不是只是慢到被官方源抢先。
+	// mirrorFailed 表示镜像确实失败过，而不是仅仅慢到被官方源抢先。
 	// 界面据此区分「镜像坏了」和「镜像慢」——说错了会让人白折腾。
 	mirrorFailed bool
 }
 
-// readFeed 拉取 feed：优先用主地址（通常是国内镜像），主地址不可用时回退
-// 官方源。
+// readFeed 拉取 feed：多个国内镜像并发尝试，官方源兜底。
 //
 // 候选地址是**并发**尝试的：镜像不通时（TLS 握手挂住、DNS 解析失败）串行
 // 尝试会把等待叠成「镜像超时 + 官方源耗时」——实测镜像握手超时要 15 秒，
-// 串起来就是 19 秒才出结果。并发后总耗时只是两者里较慢的那个。镜像正常时
-// （国内直连慢的常见场景）镜像先回，官方那次请求会被立刻取消。
+// 串起来就是 19 秒才出结果。并发后总耗时只是几路里较慢的那个。镜像正常时
+// （国内直连慢的常见场景）镜像先回，其余请求会被立刻取消。
 //
 // 每个候选各自带重试：镜像偶发 DNS/失败或 5xx 时自动再试，避免一次网络
 // 抖动就让「检查更新」直接失败。
 func (s *Service) readFeed(ctx context.Context) (feedResult, error) {
-	candidates := s.feedCandidates()
-	if len(candidates) == 1 {
-		body, err := s.readFeedWithRetry(ctx, candidates[0], nil)
+	sources := s.feedSources()
+	if len(sources) == 1 {
+		body, err := s.readFeedWithRetry(ctx, sources[0].url, nil)
 		if err != nil {
 			return feedResult{}, err
 		}
-		return feedResult{body: body}, nil
+		return feedResult{body: body, mirror: sources[0].mirror}, nil
 	}
 
+	mirrorCount := 0
+	for _, source := range sources {
+		if source.mirror != "" {
+			mirrorCount++
+		}
+	}
 	inner, cancel := context.WithCancel(ctx)
 	defer cancel()
 	type outcome struct {
@@ -318,49 +422,53 @@ func (s *Service) readFeed(ctx context.Context) (feedResult, error) {
 		body  []byte
 		err   error
 	}
-	outcomes := make(chan outcome, len(candidates))
-	// primaryFailed 在主地址（镜像）确定失败时关闭，官方源据此跳过等待直接
-	// 开始。
-	primaryFailed := make(chan struct{})
-	for index, url := range candidates {
-		go func(index int, url string) {
+	outcomes := make(chan outcome, len(sources))
+	// mirrorsTried 在所有镜像都至少失败过一次后关闭，官方源据此跳过等待
+	// 直接开始；镜像正常时官方源仍然会稍微晚一点起跑。
+	mirrorsTried := make(chan struct{})
+	var mirrorFailureCount atomic.Int32
+	for index, source := range sources {
+		go func(index int, source feedSource) {
 			onFirstError := func() {}
-			if index == 0 {
-				// 镜像第一次失败就通知官方源起跑，不必等镜像把重试次数
-				// 用完——两路并行，总耗时才等于较慢的那一路。
-				onFirstError = func() { close(primaryFailed) }
+			if source.mirror != "" {
+				onFirstError = func() {
+					if mirrorFailureCount.Add(1) == int32(mirrorCount) {
+						close(mirrorsTried)
+					}
+				}
 			}
 			attemptCtx := inner
 			cancelAttempt := func() {}
-			if index < len(candidates)-1 {
+			if source.mirror != "" {
 				// 主地址（镜像）额外限时：它只是加速路径，不该占着整个检查
 				// 预算不放；官方源沿用外层预算。
 				attemptCtx, cancelAttempt = context.WithTimeout(inner, mirrorFeedTimeout)
 			} else {
 				// 官方源先等一会儿：镜像多半能成，不必每次检查都往 GitHub
-				// 直连打一个请求（国内直连慢正是开镜像的原因）。镜像明确
-				// 失败时立刻开始，不白等。
+				// 直连打一个请求（国内直连慢正是开镜像的原因）。所有镜像
+				// 明确失败时立刻开始，不白等。
 				select {
-				case <-primaryFailed:
+				case <-mirrorsTried:
 				case <-time.After(feedHedgeDelay):
 				case <-inner.Done():
 				}
 			}
 			defer cancelAttempt()
-			body, err := s.readFeedWithRetry(attemptCtx, url, onFirstError)
+			body, err := s.readFeedWithRetry(attemptCtx, source.url, onFirstError)
 			outcomes <- outcome{index: index, body: body, err: err}
-		}(index, url)
+		}(index, source)
 	}
 
-	failures := make([]error, len(candidates))
+	failures := make([]error, len(sources))
 	result := feedResult{}
 	successIndex := -1
-	for range candidates {
+	for range sources {
 		got := <-outcomes
 		if got.err == nil {
 			if successIndex < 0 || got.index < successIndex {
 				successIndex = got.index
 				result.body = got.body
+				result.mirror = sources[got.index].mirror
 			}
 			// 已经拿到可用结果：取消其余候选，别让它们继续占着连接。
 			cancel()
@@ -369,12 +477,23 @@ func (s *Service) readFeed(ctx context.Context) (feedResult, error) {
 		failures[got.index] = got.err
 	}
 	if successIndex < 0 {
-		return feedResult{}, s.feedError(candidates, failures)
+		if err := ctx.Err(); err != nil {
+			return feedResult{}, err
+		}
+		return feedResult{}, s.feedError(sources, failures)
 	}
-	result.usedFallback = successIndex > 0
-	// 主地址是真失败（不是被我们抢先取消）才算「不可用」。
-	if failures[0] != nil && !errors.Is(failures[0], context.Canceled) {
-		result.mirrorFailed = true
+	result.usedFallback = mirrorCount > 0 && sources[successIndex].mirror == ""
+	// 只有真的失败（不是被我们抢先取消）才算「镜像不可用」。
+	if result.usedFallback {
+		for index, source := range sources {
+			if source.mirror == "" {
+				continue
+			}
+			if failures[index] != nil && !errors.Is(failures[index], context.Canceled) {
+				result.mirrorFailed = true
+				break
+			}
+		}
 	}
 	return result, nil
 }
@@ -393,7 +512,9 @@ func (s *Service) readFeedWithRetry(
 	for attempt := 1; ; attempt++ {
 		body, err := s.readFeedOnce(ctx, url)
 		if err == nil {
-			return body, nil
+			if err = validateFeed(body); err == nil {
+				return body, nil
+			}
 		}
 		if firstErr == nil {
 			firstErr = err
@@ -410,16 +531,32 @@ func (s *Service) readFeedWithRetry(
 	}
 }
 
-// feedError 汇总各候选地址的失败原因。镜像是默认开启的选项，两边都失败时
-// 必须说清楚「不是只有镜像不行」，否则用户会一直以为是镜像的锅。
-func (s *Service) feedError(candidates []string, failures []error) error {
+// feedError 汇总各候选地址的失败原因。镜像是默认开启的选项，全部失败时
+// 必须说清楚「不是只有某一个镜像不行」，否则用户会一直以为是单点问题。
+func (s *Service) feedError(sources []feedSource, failures []error) error {
 	if len(failures) == 0 {
 		return errors.New("selfupdate: 无法读取更新源")
 	}
-	if len(candidates) < 2 || len(failures) < 2 {
+	if len(sources) < 2 {
 		return failures[0]
 	}
-	return fmt.Errorf("国内镜像与官方源都不可达：镜像 %v；官方源 %v", failures[0], failures[1])
+	parts := make([]string, 0, len(sources))
+	mirrorIndex := 0
+	for index, source := range sources {
+		if failures[index] == nil {
+			continue
+		}
+		label := "官方源"
+		if source.mirror != "" {
+			mirrorIndex++
+			label = fmt.Sprintf("镜像%d", mirrorIndex)
+		}
+		parts = append(parts, fmt.Sprintf("%s %v", label, failures[index]))
+	}
+	if len(parts) == 0 {
+		return errors.New("selfupdate: 无法读取更新源")
+	}
+	return fmt.Errorf("国内镜像与官方源都不可达：%s", strings.Join(parts, "；"))
 }
 
 // readFeedOnce 读取一次 feed，并在这里校验状态码与体积上限。
@@ -429,6 +566,10 @@ func (s *Service) readFeedOnce(ctx context.Context, url string) ([]byte, error) 
 		return nil, err
 	}
 	req.Header.Set("Accept", "application/json")
+	// feed 是“最新版本”的小文件，必须尽量拿到最新一份；镜像/CDN 缓存旧
+	// feed 会让用户在新版本发布后一段时间内仍看到“已是最新”。
+	req.Header.Set("Cache-Control", "no-cache")
+	req.Header.Set("Pragma", "no-cache")
 	resp, err := s.client().Do(req)
 	if err != nil {
 		return nil, err
@@ -448,6 +589,44 @@ func (s *Service) readFeedOnce(ctx context.Context, url string) ([]byte, error) 
 		return nil, errors.New("selfupdate: feed is too large")
 	}
 	return body, nil
+}
+
+// feedData 是 feed 中 stable 段的有效内容。解析时就要求版本号非空，避免
+// 某些镜像用 200 + HTML/错误 JSON 冒充成功响应，把真正可用的候选挡在后面。
+type feedData struct {
+	Version   string
+	URL       string
+	Name      string
+	SHA256    string
+	Artifacts []Artifact
+}
+
+func parseFeed(data []byte) (feedData, error) {
+	var raw struct {
+		Stable struct {
+			Version   string     `json:"version"`
+			URL       string     `json:"url"`
+			Name      string     `json:"name"`
+			SHA256    string     `json:"sha256"`
+			Artifacts []Artifact `json:"artifacts"`
+		} `json:"stable"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return feedData{}, err
+	}
+	stable := raw.Stable
+	if strings.TrimSpace(stable.Version) == "" {
+		return feedData{}, errors.New("selfupdate: feed has no stable version")
+	}
+	return feedData{
+		Version: stable.Version, URL: stable.URL, Name: stable.Name,
+		SHA256: stable.SHA256, Artifacts: stable.Artifacts,
+	}, nil
+}
+
+func validateFeed(data []byte) error {
+	_, err := parseFeed(data)
+	return err
 }
 
 // DownloadAndApply downloads and verifies the update, then starts the
@@ -553,25 +732,81 @@ func (s *Service) download(ctx context.Context, release Release) (string, error)
 	}
 }
 
-// artifactCandidates 返回安装包的候选地址：镜像优先（国内直连 GitHub 慢），
-// 官方源兜底。与 feed 同一个道理：镜像是加速选项，镜像不通不该让更新彻底
-// 装不上。哈希仍按官方 feed 校验，换源不会绕过完整性检查。
+func trimMirrorPrefix(rawURL, prefix string) string {
+	prefix = strings.TrimRight(strings.TrimSpace(prefix), "/")
+	if prefix == "" || !strings.HasPrefix(rawURL, prefix+"/") {
+		return ""
+	}
+	return strings.TrimPrefix(rawURL, prefix+"/")
+}
+
+// artifactCandidates 返回安装包的候选地址。feed 实际走通的镜像排第一，
+// 其余镜像随后，官方源最后兜底——这样检查更新快的那条链路通常也能直接
+// 拿来下大文件，不必再从零试探。哈希仍按官方 feed 校验，换源不会绕过
+// 完整性检查。
 func (s *Service) artifactCandidates(release Release) []string {
 	primary := strings.TrimSpace(release.URL)
 	if primary == "" {
 		return nil
 	}
-	prefix := strings.TrimSpace(s.MirrorPrefix)
-	if prefix == "" {
-		return []string{primary}
+	prefixes := s.mirrorPrefixes()
+	preferred := strings.TrimSpace(release.MirrorPrefix)
+	official := ""
+	if preferred != "" {
+		official = trimMirrorPrefix(primary, preferred)
 	}
-	// release.URL 在 fetchRelease 里已被替换成镜像地址，这里把前缀摘掉
-	// 还原成官方地址作为回退目标。
-	official := strings.TrimPrefix(primary, strings.TrimRight(prefix, "/")+"/")
-	if official == primary || official == "" {
-		return []string{primary}
+	if official == "" {
+		for _, prefix := range prefixes {
+			if stripped := trimMirrorPrefix(primary, prefix); stripped != "" {
+				official = stripped
+				preferred = strings.TrimRight(strings.TrimSpace(prefix), "/")
+				break
+			}
+		}
 	}
-	return []string{primary, official}
+	if official == "" {
+		official = primary
+		preferred = ""
+	}
+
+	out := make([]string, 0, len(prefixes)+2)
+	seen := make(map[string]struct{}, len(prefixes)+2)
+	add := func(url string) {
+		url = strings.TrimSpace(url)
+		if url == "" {
+			return
+		}
+		if _, ok := seen[url]; ok {
+			return
+		}
+		seen[url] = struct{}{}
+		out = append(out, url)
+	}
+
+	if preferred != "" {
+		// release.URL 已经是 feed 成功镜像的地址，优先复用同一条链路。
+		add(primary)
+		for _, prefix := range prefixes {
+			normalized := strings.TrimRight(strings.TrimSpace(prefix), "/")
+			if normalized == preferred {
+				continue
+			}
+			if mirrored, err := prefixMirror(official, normalized); err == nil {
+				add(mirrored)
+			}
+		}
+		add(official)
+		return out
+	}
+
+	// 官方 feed 能通说明镜像这次没抢到；先走官方源，失败后再试镜像。
+	add(official)
+	for _, prefix := range prefixes {
+		if mirrored, err := prefixMirror(official, prefix); err == nil {
+			add(mirrored)
+		}
+	}
+	return out
 }
 
 // downloadOnce 是完整的一次下载尝试：写完临时文件并返回内容哈希，大小与
@@ -900,19 +1135,10 @@ func isUpdateArtifactName(name string) bool {
 }
 
 func selectRelease(data []byte, platform, current, mirror string) (Release, error) {
-	var raw struct {
-		Stable struct {
-			Version   string     `json:"version"`
-			URL       string     `json:"url"`
-			Name      string     `json:"name"`
-			SHA256    string     `json:"sha256"`
-			Artifacts []Artifact `json:"artifacts"`
-		} `json:"stable"`
-	}
-	if err := json.Unmarshal(data, &raw); err != nil {
+	stable, err := parseFeed(data)
+	if err != nil {
 		return Release{}, err
 	}
-	stable := raw.Stable
 	selected := Artifact{URL: stable.URL, SHA256: stable.SHA256, Name: stable.Name}
 	if len(stable.Artifacts) > 0 {
 		found := false

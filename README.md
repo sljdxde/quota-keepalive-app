@@ -21,7 +21,7 @@
 - **自动执行**：内置 launchd / 任务计划程序调度，首次启动默认每 2 小时自动签到并执行每日活跃（之后可在应用管理页改间隔/执行内容或关闭；系统任务缺失时启动会按当前计划自动修复）
 - **猫猫旅行（暂时停用）**：WorkBuddy 上游对旅行请求做了账号级风控（403/11140），当前版本隐藏入口并停止自动执行（界面不显示、绑定直接拒绝），代码保留待安全口径确认后恢复
 - **软件更新**：启动后自动检查（之后每 6 小时一次），发现新版本在顶栏出横幅且不打断当前页；设置页可看当前/最新版本、打开更新说明；下载时显示已下载字节与百分比，校验 SHA-256 后退出替换并自动重启，失败自动回滚旧版本；下载不设总时长上限（按 60 秒无数据判停滞），网络抖动、408/429/5xx 会自动重试，镜像慢也能把 61-81 MB 的安装包下完
-- **国内镜像源**：设置页可一键切换更新检查与安装包下载走 `ghfast.top` 代理（默认开启），GitHub 直连慢时更新不再卡住；版本号与 SHA-256 仍按官方 feed 校验，镜像只替换下载前缀，不会绕过完整性检查。镜像是**加速路径而不是唯一入口**：镜像域名抽风（解析失败、握手超时、5xx）时检查与下载会自动回退官方源，界面会说明「国内镜像不可用/较慢，已改用官方源」，不会因为镜像挂着就完全更新不了
+- **国内镜像源**：设置页可一键切换更新检查与安装包下载优先走多个国内 GitHub 加速镜像（默认 11 个，按实测成功率排序：`gh-proxy.org`、`fastgit.cc`、`gh.noki.icu`、`github.ednovas.xyz`、`github.788787.xyz`、`ghproxy.xzhouqd.com`、`gh-proxy.com`、`github.mlmle.cn`、`git.669966.xyz`、`github.880824.xyz`、`github.ihnic.com`，另有 `ghfast.top` 保留在末尾），GitHub 直连慢时更新不再卡住；版本号与 SHA-256 仍按官方 feed 校验，镜像只替换下载前缀，不会绕过完整性检查。feed 实际走通的镜像会优先用于安装包下载；所有镜像都抽风（解析失败、握手超时、5xx）时检查与下载会自动回退官方源，界面会说明「国内镜像不可用/较慢，已改用官方源」
 - **界面字体**：Windows 走 Segoe UI + 微软雅黑、macOS 走苹方/系统字，全局统一一套字体栈（此前生产端未声明字体，中文回落到宋体，小字号呈点阵感）
 
 ## 安装
@@ -34,13 +34,13 @@
 | Windows x64（Intel / AMD） | `QKA-<version>-windows-amd64.exe` | 单个 exe：双击进入安装向导，选安装路径后自动装完 |
 | Windows ARM64（骁龙 X 等） | `QKA-<version>-windows-arm64.exe` | 同上，仅架构不同 |
 
-**国内镜像下载**（GitHub 直连慢时用）：把 Release 资产地址的 `https://github.com/` 换成 `https://ghfast.top/` 即可，例如
+**国内镜像下载**（GitHub 直连慢时用）：在 Release 资产地址前拼上镜像前缀即可，例如
 
 ```
-https://ghfast.top/sljdxde/quota-keepalive-app/releases/download/v0.1.76/QKA-0.1.76-windows-amd64.exe
+https://ghfast.top/https://github.com/sljdxde/quota-keepalive-app/releases/download/v0.2.17/QKA-0.2.17-windows-amd64.exe
 ```
 
-应用内也内置同一个镜像：设置页「国内镜像源」开关打开后，更新检查与安装包下载自动走该代理（默认开启），版本与 SHA-256 仍按官方 feed 校验。
+应用内也内置同一组镜像：设置页「国内镜像源」开关打开后，更新检查与安装包下载会自动在多个国内加速前缀之间切换（默认开启），版本与 SHA-256 仍按官方 feed 校验。发布 feed 的资产地址按版本固定到 `releases/download/v<version>/...`，新版本成为 latest 后旧 feed 的下载链接不会失效。
 
 Windows 版是**单文件自包含安装程序**：下载到的就是一个 exe，双击进入安装向导——选择安装路径（默认 `%LOCALAPPDATA%\Programs\Quota Keepalive`，不需要管理员权限），之后自动完成复制程序、解压运行时（Bun / `adapters/` / `provider-plugins/` 都内嵌在 exe 里，解压到 `%LOCALAPPDATA%\QKA\runtime\<version>\`）、创建开始菜单快捷方式与 `HKCU\...\App Paths\QKA.exe`（Win+R 输 `QKA` 可直接启动）。安装完成后可以立即启动 QKA，下次双击安装目录里的 QKA.exe 直接进托盘，不再弹向导。
 
@@ -90,6 +90,21 @@ Windows 的 GUI 产物必须是自包含的：构建时先用 `go run ./build/em
 
 版本号来自仓库根 `VERSION` 文件（单一来源，`Makefile` 与两个发行脚本共用）；
 发布时也可显式指定，例如 `VERSION=0.1.24 make release-windows`。
+
+发版前可体检并重排国内加速镜像（默认只打印排序，`WRITE=1` 才写回源码）：
+
+```sh
+make check-mirrors           # 体检：feed + 4MB 分片，全部并发，约 3 分钟
+make check-mirrors WRITE=1   # 按结果重排 internal/selfupdate/service.go
+```
+
+判定标准是「能取到正确版本的 feed」且「能取到 4MB 安装包分片」，不下载完整
+安装包。脚本按「总成功率 → 吞吐量」排序，`--drop-dead` 可剔除完全不可用的
+镜像（默认保留在末尾，等它恢复后自动参与）。
+
+`make release-all` 会先自动跑 `mirror-rank`（用上一个已发布版本探测，因为
+新版本还没上传），把顺序写回源码再打包；体检失败默认保留旧顺序继续发版，
+加 `MIRRORS_STRICT=1` 可改为中止。
 
 ## 开发
 

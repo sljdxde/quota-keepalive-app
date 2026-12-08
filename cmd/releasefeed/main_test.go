@@ -47,6 +47,33 @@ func TestRunAndExecuteSuccess(t *testing.T) {
 	}
 }
 
+func TestExecuteDefaultBaseURLIsVersionPinned(t *testing.T) {
+	dir := t.TempDir()
+	artifact := filepath.Join(dir, "QKA-1.2.3-arm64.dmg")
+	if err := os.WriteFile(artifact, []byte("mac"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "feed.json")
+	if err := execute([]string{
+		"--version", "1.2.3",
+		"--out", out,
+		"--artifact", "darwin/arm64=" + artifact,
+	}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "https://github.com/sljdxde/quota-keepalive-app/releases/download/v1.2.3/QKA-1.2.3-arm64.dmg"
+	if !bytes.Contains(data, []byte(want)) {
+		t.Fatalf("feed 应使用版本固定地址 %q，实际 %s", want, data)
+	}
+	if bytes.Contains(data, []byte("releases/latest/download")) {
+		t.Fatalf("feed 不应再生成 latest/download 地址：%s", data)
+	}
+}
+
 func TestExecuteValidationFailures(t *testing.T) {
 	dir := t.TempDir()
 	valid := filepath.Join(dir, "QKA-1.0.0-artifact.zip")

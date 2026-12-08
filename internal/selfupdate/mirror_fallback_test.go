@@ -215,6 +215,252 @@ func TestFeedCandidatesWithMirrorKeepsOfficialFallback(t *testing.T) {
 	}
 }
 
+func TestFeedCandidatesWithMultipleMirrorsKeepsOfficialFallback(t *testing.T) {
+	prefixes := []string{"https://mirror-a.example/", "https://mirror-b.example/"}
+	svc := &Service{MirrorPrefixes: prefixes}
+	candidates := svc.feedCandidates()
+	if len(candidates) != len(prefixes)+1 {
+		t.Fatalf("candidates = %v", candidates)
+	}
+	for index, prefix := range prefixes {
+		if candidates[index] != prefix+DefaultFeedURL {
+			t.Fatalf("candidates[%d] = %q", index, candidates[index])
+		}
+	}
+	if candidates[len(candidates)-1] != DefaultFeedURL {
+		t.Fatalf("官方源应在最后兜底: %v", candidates)
+	}
+}
+
+// 内置镜像列表必须始终以官方源结尾：公共代理随时可能整批挂掉。
+func TestBuiltinMirrorsAlwaysEndWithOfficialFeed(t *testing.T) {
+	prefixes := DomesticMirrorPrefixes()
+	if len(prefixes) < 2 {
+		t.Fatalf("内置镜像应至少有 2 个，实际 %v", prefixes)
+	}
+	svc := &Service{MirrorPrefixes: prefixes}
+	candidates := svc.feedCandidates()
+	if len(candidates) != len(prefixes)+1 {
+		t.Fatalf("candidates = %v", candidates)
+	}
+	if candidates[len(candidates)-1] != DefaultFeedURL {
+		t.Fatalf("官方源必须在最后兜底: %v", candidates)
+	}
+}
+
+// 显式 FeedURL 可能是自建源，不能把它的制品地址套上 GitHub 加速前缀。
+func TestExplicitFeedURLDoesNotPrefixArtifactWithDomesticMirror(t *testing.T) {
+	svc := &Service{
+		FeedURL:        "https://updates.example/feed.json",
+		MirrorPrefixes: []string{"https://mirror.example/"},
+	}
+	candidates := svc.artifactCandidates(Release{URL: "https://updates.example/QKA.dmg"})
+	if len(candidates) != 1 || candidates[0] != "https://updates.example/QKA.dmg" {
+		t.Fatalf("candidates = %v", candidates)
+	}
+}
+
+// 官方 feed 已经成功时，安装包先走官方源；官方失败后再试国内镜像。
+func TestArtifactCandidatesTryOfficialBeforeMirrorsWithoutPreferred(t *testing.T) {
+	svc := &Service{MirrorPrefixes: []string{"https://mirror.example/"}}
+	candidates := svc.artifactCandidates(Release{URL: "https://github.com/a/QKA.dmg"})
+	if len(candidates) != 2 {
+		t.Fatalf("candidates = %v", candidates)
+	}
+	if candidates[0] != "https://github.com/a/QKA.dmg" {
+		t.Fatalf("官方源应排第一: %v", candidates)
+	}
+	if candidates[1] != "https://mirror.example/https://github.com/a/QKA.dmg" {
+		t.Fatalf("镜像应是回退目标: %v", candidates)
+	}
+}
+
+// 主镜像不可达时，其他国内镜像仍应被尝试；成功后安装包也要优先复用
+// 这条已经证明可用的链路，而不是又回到慢速官方源。
+func TestFeedUsesHealthyMirrorAndPrefersItForArtifact(t *testing.T) {
+	artifact := "https://github.com/sljdxde/quota-keepalive-app/releases/download/v0.1.70/QKA-0.1.70-arm64.dmg"
+	feed := releaseFeed("0.1.70", "darwin/arm64", "QKA-0.1.70-arm64.dmg",
+		artifact, strings.Repeat("a", 64), true)
+	const bad, good = "https://bad.example/", "https://good.example/"
+	var mu sync.Mutex
+	var requested []string
+	svc := &Service{
+		CurrentVersion: "0.1.69",
+		Platform:       "darwin/arm64",
+		MirrorPrefixes: []string{bad, good},
+		Client: doerFunc(func(req *http.Request) (*http.Response, error) {
+			mu.Lock()
+			requested = append(requested, req.URL.String())
+			mu.Unlock()
+			if strings.HasPrefix(req.URL.String(), bad) {
+				return nil, &net.DNSError{Err: "no such host", Name: "bad.example"}
+			}
+			return response(200, bytes.NewReader(feed)), nil
+		}),
+	}
+	status, release, err := svc.fetchRelease(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !status.Available || release.Version != "0.1.70" {
+		t.Fatalf("status = %+v release = %+v", status, release)
+	}
+	if strings.Contains(status.Message, "已改用官方源") {
+		t.Fatalf("镜像成功时不应提示回退官方源: %q", status.Message)
+	}
+	if release.URL != good+artifact {
+		t.Fatalf("artifact url = %q，应复用成功镜像 %q", release.URL, good)
+	}
+	if release.MirrorPrefix != strings.TrimRight(good, "/") {
+		t.Fatalf("release mirror = %q", release.MirrorPrefix)
+	}
+	mu.Lock()
+	sawGood := false
+	for _, url := range requested {
+		if strings.HasPrefix(url, good) {
+			sawGood = true
+		}
+	}
+	mu.Unlock()
+	if !sawGood {
+		t.Fatalf("应尝试可用镜像 %q，实际请求 %v", good, requested)
+	}
+}
+
+// 所有国内镜像都失败时仍要回退官方源，并保留可读的失败说明。
+func TestFeedFallsBackToOfficialWhenAllMirrorsFail(t *testing.T) {
+	artifact := "https://github.com/sljdxde/quota-keepalive-app/releases/download/v0.1.70/QKA-0.1.70-arm64.dmg"
+	feed := releaseFeed("0.1.70", "darwin/arm64", "QKA-0.1.70-arm64.dmg",
+		artifact, strings.Repeat("a", 64), true)
+	svc := &Service{
+		CurrentVersion: "0.1.69",
+		Platform:       "darwin/arm64",
+		MirrorPrefixes: []string{"https://bad-a.example/", "https://bad-b.example/"},
+		Client: doerFunc(func(req *http.Request) (*http.Response, error) {
+			if strings.HasPrefix(req.URL.String(), "https://bad-") {
+				return nil, &net.DNSError{Err: "no such host", Name: req.URL.Host}
+			}
+			return response(200, bytes.NewReader(feed)), nil
+		}),
+	}
+	status, release, err := svc.fetchRelease(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(status.Message, "国内镜像不可用") {
+		t.Fatalf("message = %q", status.Message)
+	}
+	if release.URL != artifact {
+		t.Fatalf("官方源地址 = %q", release.URL)
+	}
+}
+
+// 国内代理有时会用 200 + HTML 错误页冒充成功响应；这类响应必须被跳过，
+// 不能让真正可用的镜像排在后面却用不上。
+func TestFeedSkipsMirrorReturningHTMLWith200(t *testing.T) {
+	artifact := "https://github.com/sljdxde/quota-keepalive-app/releases/download/v0.1.70/QKA-0.1.70-arm64.dmg"
+	feed := releaseFeed("0.1.70", "darwin/arm64", "QKA-0.1.70-arm64.dmg",
+		artifact, strings.Repeat("a", 64), true)
+	const bad, good = "https://bad.example/", "https://good.example/"
+	svc := &Service{
+		CurrentVersion: "0.1.69",
+		Platform:       "darwin/arm64",
+		MirrorPrefixes: []string{bad, good},
+		Client: doerFunc(func(req *http.Request) (*http.Response, error) {
+			if strings.HasPrefix(req.URL.String(), bad) {
+				return response(200, strings.NewReader("<html>proxy error</html>")), nil
+			}
+			return response(200, bytes.NewReader(feed)), nil
+		}),
+	}
+	status, release, err := svc.fetchRelease(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !status.Available || release.URL != good+artifact {
+		t.Fatalf("status = %+v release = %+v", status, release)
+	}
+	if strings.Contains(status.Message, "已改用官方源") {
+		t.Fatalf("可用镜像成功时不应回退官方源: %q", status.Message)
+	}
+}
+
+// 安装包下载优先走 feed 已经验证可用的镜像。
+func TestDownloadPrefersMirrorThatServedFeed(t *testing.T) {
+	artifact := "https://github.com/sljdxde/quota-keepalive-app/releases/download/v0.1.70/QKA-0.1.70-arm64.dmg"
+	payload := []byte("installer-bytes")
+	const other, good = "https://other.example/", "https://good.example/"
+	var mu sync.Mutex
+	var requested []string
+	svc := &Service{
+		MirrorPrefixes: []string{other, good},
+		StateDir:       t.TempDir(),
+		Client: doerFunc(func(req *http.Request) (*http.Response, error) {
+			mu.Lock()
+			requested = append(requested, req.URL.String())
+			mu.Unlock()
+			if strings.HasPrefix(req.URL.String(), other) {
+				return response(http.StatusServiceUnavailable, strings.NewReader("")), nil
+			}
+			return response(200, bytes.NewReader(payload)), nil
+		}),
+	}
+	release := Release{
+		Version: "0.1.70", Name: "QKA.dmg", SHA256: sha256Hex(payload),
+		URL: good + artifact, MirrorPrefix: strings.TrimRight(good, "/"),
+	}
+	if _, err := svc.download(context.Background(), release); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	first := ""
+	if len(requested) > 0 {
+		first = requested[0]
+	}
+	mu.Unlock()
+	if first != good+artifact {
+		t.Fatalf("首个请求 = %q，应先走 feed 成功镜像 %q", first, good+artifact)
+	}
+}
+
+// 首选镜像失败后，应先换其他国内镜像，而不是立刻退回官方源。
+func TestDownloadFallsBackToOtherMirrorBeforeOfficial(t *testing.T) {
+	artifact := "https://github.com/sljdxde/quota-keepalive-app/releases/download/v0.1.70/QKA-0.1.70-arm64.dmg"
+	payload := []byte("installer-bytes")
+	const bad, good = "https://bad.example/", "https://good.example/"
+	var mu sync.Mutex
+	var requested []string
+	svc := &Service{
+		MirrorPrefixes: []string{bad, good},
+		StateDir:       t.TempDir(),
+		Client: doerFunc(func(req *http.Request) (*http.Response, error) {
+			mu.Lock()
+			requested = append(requested, req.URL.String())
+			mu.Unlock()
+			if strings.HasPrefix(req.URL.String(), bad) {
+				return nil, errors.New("mirror down")
+			}
+			return response(200, bytes.NewReader(payload)), nil
+		}),
+	}
+	release := Release{
+		Version: "0.1.70", Name: "QKA.dmg", SHA256: sha256Hex(payload),
+		URL: bad + artifact, MirrorPrefix: strings.TrimRight(bad, "/"),
+	}
+	if _, err := svc.download(context.Background(), release); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	second := ""
+	if len(requested) > 1 {
+		second = requested[1]
+	}
+	mu.Unlock()
+	if second != good+artifact {
+		t.Fatalf("第二个请求 = %q，应换其他国内镜像 %q", second, good+artifact)
+	}
+}
+
 // sha256Hex 便于测试构造官方 feed 里的哈希。
 func sha256Hex(data []byte) string {
 	sum := sha256.Sum256(data)

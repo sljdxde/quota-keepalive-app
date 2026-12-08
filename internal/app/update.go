@@ -16,7 +16,8 @@ func applyUpdateMirror(svc *selfupdate.Service, st *settings.Settings) {
 		return
 	}
 	svc.MirrorPrefix = ""
+	svc.MirrorPrefixes = nil
 	if st != nil && st.Get("update_domestic_mirror") {
-		svc.MirrorPrefix = selfupdate.DomesticMirror
+		svc.MirrorPrefixes = selfupdate.DomesticMirrorPrefixes()
 	}
 }

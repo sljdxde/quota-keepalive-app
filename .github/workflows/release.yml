@@ -120,8 +120,9 @@ jobs:
           name: windows-dist
           path: dist
 
-      # feed.json 的 BASE_URL 默认指向 releases/latest/download，与 GitHub
-      # Release 资产的固定链接一致；自更新客户端按 feed.json 拿下载地址。
+      # feed.json 的 BASE_URL 默认按版本固定到 releases/download/v<version>，
+      # 避免下一版成为 latest 后旧 feed 的资产链接 404；自更新客户端按
+      # feed.json 拿下载地址。
       # 此时只有 Windows 产物，放宽平台要求；macOS 补传时再生成全平台 feed。
       - name: Build release feed (windows only)
         run: |

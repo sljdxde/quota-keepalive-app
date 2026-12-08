@@ -16,7 +16,11 @@ import (
 	"qka/internal/release"
 )
 
-const defaultBaseURL = "https://github.com/sljdxde/quota-keepalive-app/releases/latest/download"
+const defaultBaseURLTemplate = "https://github.com/sljdxde/quota-keepalive-app/releases/download/v%s"
+
+func defaultBaseURL(version string) string {
+	return fmt.Sprintf(defaultBaseURLTemplate, version)
+}
 
 var stableVersionPattern = regexp.MustCompile(`^[0-9]+(\.[0-9]+){1,3}$`)
 
@@ -56,7 +60,7 @@ func execute(args []string, out io.Writer) error {
 	fs.SetOutput(io.Discard)
 	version := fs.String("version", "", "发布版本，例如 1.2.3")
 	output := fs.String("out", filepath.Join("dist", "feed.json"), "feed.json 输出路径")
-	baseURL := fs.String("base-url", defaultBaseURL, "制品下载 URL 前缀")
+	baseURL := fs.String("base-url", "", "制品下载 URL 前缀；默认按版本固定到 releases/download/v<version>")
 	requirePlatforms := fs.String("require-platforms", "", "必须全部存在的平台，逗号分隔")
 	var values artifactValues
 	fs.Var(&values, "artifact", "重复传入 platform=path，例如 darwin/arm64=dist/QKA.dmg")
@@ -79,7 +83,16 @@ func execute(args []string, out io.Writer) error {
 	}
 	base := strings.TrimRight(strings.TrimSpace(*baseURL), "/")
 	if base == "" {
-		return errors.New("--base-url is required")
+		explicit := false
+		fs.Visit(func(f *flag.Flag) {
+			if f.Name == "base-url" {
+				explicit = true
+			}
+		})
+		if explicit {
+			return errors.New("--base-url is required")
+		}
+		base = defaultBaseURL(versionValue)
 	}
 	required, err := parsePlatforms(*requirePlatforms)
 	if err != nil {
