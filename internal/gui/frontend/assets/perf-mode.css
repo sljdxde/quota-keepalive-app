@@ -18,7 +18,19 @@ body.perf-low .window .settings-schedule,
 body.perf-low .window .provider-login-dialog,
 body.perf-low .window .title-dialog,
 body.perf-low .command-shell,
-body.perf-low .provider-login-pokemon-bubble {
+body.perf-low .provider-login-pokemon-bubble,
+body.perf-low .panel,
+body.perf-low .summary-tile,
+body.perf-low .list,
+body.perf-low .agent-list,
+body.perf-low .speed-hero,
+body.perf-low .panel-live-metric,
+body.perf-low .speed-activity,
+body.perf-low .speed-trend,
+body.perf-low .pet-stage,
+body.perf-low .pet-progress-card,
+body.perf-low .pet-stat,
+body.perf-low .pet-bubble {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
@@ -35,7 +47,17 @@ body.perf-low .window .settings-schedule,
 body.perf-low .window .provider-login-dialog,
 body.perf-low .window .title-dialog,
 body.perf-low .command-shell,
-body.perf-low .provider-login-pokemon-bubble {
+body.perf-low .provider-login-pokemon-bubble,
+body.perf-low .summary-tile,
+body.perf-low .list,
+body.perf-low .agent-list,
+body.perf-low .speed-hero,
+body.perf-low .panel-live-metric,
+body.perf-low .speed-activity,
+body.perf-low .speed-trend,
+body.perf-low .pet-progress-card,
+body.perf-low .pet-stat,
+body.perf-low .pet-bubble {
   background: var(--card) !important;
 }
 

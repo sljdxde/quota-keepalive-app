@@ -6,6 +6,7 @@ import {
   POKEMON_MAX_DAILY_TOKENS,
   evolutionStageForDailyTokens,
   pokemonById,
+  skillProgressForDailyTokens,
 } from "./pokemon-art.js";
 import { setRoll } from "./odometer.js";
 import {
@@ -16,9 +17,29 @@ import {
   shouldAnimateSpeed,
 } from "./speed-display.js";
 import { nextGroupExpansion } from "./group-collapse.js";
+import {
+  activeSampleCount,
+  createSpeedHistory,
+  pushSpeedSample,
+  SPEED_TREND_WINDOW,
+  trendWindow,
+} from "./speed-history.js";
 import { aimForClientPoint } from "./pet-gaze.js";
 import { resolvePetGesture } from "./bar-gesture.js";
-import { quotaViewForBalance, quotaViewForReading } from "./account-quota.js";
+import {
+  quotaPercent,
+  quotaRemainingPercent,
+  quotaViewForBalance,
+  quotaViewForReading,
+} from "./account-quota.js";
+import { activityStateText } from "./activity.js";
+import {
+  normalizeQuotaMode,
+  quotaDialReadout,
+  quotaModeLabel,
+  quotaTone,
+  toggleQuotaMode,
+} from "./quota-mode.js";
 import {
   CAPTURE_SWEEP,
   autoSkillDelay,
@@ -29,6 +50,7 @@ import {
 import { loadPokemon3D } from "./pokemon-3d-loader.js";
 import { initPerformanceMode, PERFORMANCE_MODE_KEY } from "./perf-mode.js";
 import { populateProviderIcon, providerIconSpec } from "./provider-icons.js";
+import { DEFAULT_REDLINE, drawSparkline, formatSpeed } from "./tokenspeed-viz.js";
 import {
   normalizeTitleTheme,
   titleIconMarkup,
@@ -48,7 +70,9 @@ const legacyPanelPrivacyStorageKey = "qka.panel.hideAccounts";
 const opLabels = { checkin: "签到" };
 const expanded = {};
 const providerInfo = {};
-const speedHistory = Array.from({ length: 24 }, function () { return 0; });
+// 采样缓冲：数值与采样时刻成对保存。横轴要用真实时间，不能按轮询间隔
+// 推算——窗口隐藏、切页或采样频率变更时都会断档。
+const speedHistory = createSpeedHistory();
 const latestPointer = { x: null, y: null };
 const agentExpansion = new Map();
 
@@ -58,6 +82,8 @@ let currentTargets = [];
 let latestSpeedOutput = 0;
 let latestSpeedActive = false;
 let latestTodayTokens = 0;
+let latestSpeedRedline = DEFAULT_REDLINE;
+let latestSpeedPeak = 0;
 // pendingSpeedSnapshot 暂存非速度页/窗口隐藏时到达的最新快照，
 // 切回速度页时再渲染一次，避免每 750ms 重建隐藏页的 DOM。
 let pendingSpeedSnapshot = null;
@@ -67,10 +93,22 @@ let speedSeen = false;
 // 速度显示设置与主窗口共用同一份：采样频率、数字动效、菜单栏样式。
 const SPEED_POLL_KEY = "token_speed_poll";
 const SPEED_DISPLAY_KEY = "token_speed_display";
+// 面板不是实时仪表：TokenTracker 的菜单栏也是隔一段时间刷一次。采样保持
+// 500ms 原样，但数字最多 1.2s 落一次，避免小数位每秒跳两下。
+const PANEL_SPEED_COMMIT_MS = 1200;
 let speedPollMillis = 500;
+let lastSpeedCommitAt = 0;
+let pendingSpeedOutput = null;
+let pendingSpeedTimer = 0;
 let speedDisplayMode = "roll";
-let speedHistorySeeded = false;
 let selectedPetId = readStoredString(petSelectedStorageKey, "bulbasaur");
+let speedSourceFilter = readStoredString("qka.panel.sourceFilter", "all");
+let quotaMode = readStoredString("qka.panel.quotaMode", "remaining") === "used"
+  ? "used" : "remaining";
+let latestActivity = null;
+let latestSpeedSources = [];
+let latestSpeedSessions = [];
+let latestSpeedIdleCount = 0;
 let petMessageIndex = 0;
 let refreshInFlight = null;
 let lastStatusView = null;
@@ -110,25 +148,7 @@ function asJSON(value) {
 }
 
 function compactTokenRate(value) {
-  const number = Number(value);
-  if (!Number.isFinite(number) || number <= 0) return "0";
-  if (number < 10) {
-    const rounded = Math.round(number * 10) / 10;
-    return rounded >= 10 ? "10" : rounded.toFixed(1);
-  }
-  if (number < 1000) return String(Math.round(number));
-  const units = [
-    { value: 1e9, suffix: "B" },
-    { value: 1e6, suffix: "M" },
-    { value: 1e3, suffix: "k" },
-  ];
-  for (const unit of units) {
-    const scaled = number / unit.value;
-    if (scaled >= 1) {
-      return (scaled >= 100 ? scaled.toFixed(0) : scaled.toFixed(2)) + unit.suffix;
-    }
-  }
-  return String(Math.round(number));
+  return formatSpeed(value);
 }
 
 function compactTokenCount(value) {
@@ -244,13 +264,18 @@ function activateTab(tabId, options) {
   else stopPetTalk();
   if (settings.persist !== false) writeStoredValue(panelTabStorageKey, selected);
   updateFooter();
+  const checkinUpdated = document.getElementById("checkin-updated");
+  if (checkinUpdated) checkinUpdated.hidden = selected !== "checkin";
   if (settings.focus) {
     const tab = document.getElementById("tab-" + selected);
     if (tab) tab.focus();
   }
   if (settings.load === true) {
     if (selected === "speed") refreshSpeed();
-    if (selected === "checkin") refresh();
+    if (selected === "checkin") {
+      refreshActivity();
+      refresh();
+    }
   }
 }
 
@@ -268,6 +293,17 @@ document.querySelectorAll("[data-panel-tab]").forEach(function (tab) {
     else return;
     event.preventDefault();
     activateTab(panelTabIds[next], { load: true, focus: true });
+  });
+});
+
+document.querySelectorAll("[data-source-filter]").forEach(function (button) {
+  button.addEventListener("click", function () {
+    speedSourceFilter = button.dataset.sourceFilter === "live" ? "live" : "all";
+    writeStoredValue("qka.panel.sourceFilter", speedSourceFilter);
+    document.querySelectorAll("[data-source-filter]").forEach(function (item) {
+      item.setAttribute("aria-pressed", String(item.dataset.sourceFilter === speedSourceFilter));
+    });
+    renderSpeedDirectory(latestSpeedSources, latestSpeedSessions, latestSpeedIdleCount);
   });
 });
 
@@ -381,8 +417,87 @@ function primaryOperation(account) {
   }) || null;
 }
 
+function activityForAccount(account) {
+  const rows = (latestActivity && latestActivity.accounts) || [];
+  const accountKey = account.account_id || account.id || "";
+  return rows.find(function (row) {
+    return row && row.provider === account.target && row.account === accountKey;
+  }) || null;
+}
+
+// activityEnabledFor 判断该账号是否支持每日活跃：provider 视图里 activity 为
+// 真，且账号的任务偏好没有明确关掉。
+function activityEnabledFor(account) {
+  const provider = providerInfo[account.target];
+  if (!provider || provider.activity !== true) return false;
+  const prefs = account.task_preferences || {};
+  return prefs.keepalive !== false && prefs.activity !== false;
+}
+
+function activityStateLabel(account) {
+  const row = activityForAccount(account);
+  if (!row) return "活跃 —";
+  if (row.sent_today || row.today_state === "completed") return "活跃 完成";
+  if (row.today_state === "running" || row.today_state === "pending") return "活跃 执行中";
+  if (String(row.today_state).indexOf("failed") >= 0) return "活跃 失败";
+  return "活跃 " + activityStateText(row.today_state);
+}
+
+// isAlreadyDoneError 与主窗口同口径：后端对「今天已做过」的幂等跳过会报错，
+// 这不是失败，按远端确认处理，避免小窗里显示红色失败。
+function isAlreadyDoneError(err) {
+  const message = String((err && err.message) || err || "");
+  if (message.indexOf("operation not executed") >= 0) {
+    const match = message.match(/当前状态：([a-z_]+)/);
+    return !match ||
+      ["already", "signed_confirmed", "signed_provisional", "inactive",
+        "ineligible", "completed"].indexOf(match[1]) !== -1;
+  }
+  return message.indexOf("无需重复") >= 0 || message.indexOf("已活跃") >= 0;
+}
+
+// runAccountAction 执行一次账号级操作，并在按钮上就地反馈。成功后刷新状态和
+// 额度（签到可能到账），失败只报真实原因，不伪造成功。
+async function runAccountAction(button, operation, account) {
+  if (!button || button.disabled) return;
+  const accountKey = account.account_id || account.id || "";
+  if (!account.target || !accountKey) return;
+  const label = operation === "activity" ? "每日活跃" : "签到";
+  button.disabled = true;
+  const original = button.textContent;
+  button.textContent = operation === "activity" ? "活跃中…" : "签到中…";
+  try {
+    if (operation === "activity") {
+      await Bound.ActivityRun(account.target, accountKey);
+    } else {
+      await Bound.ProvidersRun(account.target, accountKey, "checkin");
+    }
+    accountQuotaCache.clear();
+    await refreshActivity();
+    await refresh();
+    showMessage(label + "执行完成", true);
+  } catch (err) {
+    if (isAlreadyDoneError(err)) {
+      showMessage("今日" + label + "已完成（远端确认）", true);
+    } else {
+      const detail = err && err.message ? String(err.message) : "";
+      showMessage(detail || (label + "执行失败；本次未宣称成功。"), false);
+    }
+  } finally {
+    button.disabled = false;
+    button.textContent = original;
+  }
+}
+
+// summaryFor 只描述签到状态（分组副标题用）；圆环另由额度读数驱动，避免把
+// 「签到完成」画成 100% 额度。
 function summaryFor(accounts) {
-  if (!accounts.length) return { cls: "warn", title: "暂无账号", sub: "打开主窗口添加" };
+  if (!accounts.length) {
+    return {
+      cls: "warn",
+      title: "暂无账号",
+    };
+  }
   let pending = 0;
   let failed = 0;
   let done = 0;
@@ -398,10 +513,27 @@ function summaryFor(accounts) {
     else if (cls === "warn") pending++;
     else if (cls === "good") done++;
   });
-  if (failed) return { cls: "bad", title: failed + " 个失败", sub: "需要处理" };
-  if (pending) return { cls: "warn", title: pending + " 个待处理", sub: "需要确认" };
-  if (done) return { cls: "good", title: "今日完成", sub: accounts.length + " 个账号" };
-  return { cls: "warn", title: "待巡检", sub: accounts.length + " 个账号" };
+  const summary = {};
+  if (failed) return Object.assign(summary, {
+    cls: "bad",
+    title: failed + " 个失败",
+  });
+  if (pending) return Object.assign(summary, {
+    cls: "warn",
+    title: pending + " 个待处理",
+  });
+  if (done === accounts.length) return Object.assign(summary, {
+    cls: "good",
+    title: "今日完成",
+  });
+  if (done) return Object.assign(summary, {
+    cls: "good",
+    title: done + "/" + accounts.length,
+  });
+  return Object.assign(summary, {
+    cls: "warn",
+    title: "待巡检",
+  });
 }
 
 function needsAttention(account) {
@@ -438,35 +570,129 @@ function applyQuotaLine(line, view) {
   line.appendChild(track);
 }
 
+// loadAccountQuota 读账号最近一次额度观测（2 分钟内缓存）。返回 null 表示
+// 没有读数或读取失败；调用方据此决定显示「—」还是保留兜底。
+async function loadAccountQuota(account) {
+  const providerId = account.target;
+  const accountKey = account.account_id || account.id || "";
+  if (!providerId || !accountKey) return null;
+  const cacheKey = providerId + "|" + accountKey;
+  const cached = accountQuotaCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < ACCOUNT_QUOTA_CACHE_MS) {
+    return cached.reading;
+  }
+  try {
+    const page = asJSON(await Bound.ProvidersHistory(providerId, accountKey, 1));
+    const reading = (page.quota || [])[0] || null;
+    accountQuotaCache.set(cacheKey, { at: Date.now(), reading: reading });
+    return reading;
+  } catch (_) {
+    return null;
+  }
+}
+
 // fillAccountQuota 异步补账号的额度行：先给签到返回的余额兜底，再尝试读最近
 // 一次额度观测（带缓存）。节点已被下一次渲染替换时不再写入。
 async function fillAccountQuota(line, account, operation) {
   if (!line) return;
   const fallback = quotaViewForBalance(operation && operation.balance);
   if (fallback) applyQuotaLine(line, fallback);
-  const providerId = account.target;
-  const accountKey = account.account_id || account.id || "";
-  if (!providerId || !accountKey) return;
-  const cacheKey = providerId + "|" + accountKey;
-  const cached = accountQuotaCache.get(cacheKey);
-  let reading = null;
-  if (cached && Date.now() - cached.at < ACCOUNT_QUOTA_CACHE_MS) {
-    reading = cached.reading;
-  } else {
-    try {
-      const page = asJSON(await Bound.ProvidersHistory(providerId, accountKey, 1));
-      reading = (page.quota || [])[0] || null;
-      accountQuotaCache.set(cacheKey, { at: Date.now(), reading: reading });
-    } catch (_) {
-      return;
-    }
-  }
+  const reading = await loadAccountQuota(account);
   if (!line.isConnected) return;
   if (!reading) {
     if (!fallback) applyQuotaLine(line, null);
     return;
   }
-  applyQuotaLine(line, quotaViewForReading(reading));
+  const view = quotaViewForReading(reading);
+  applyQuotaLine(line, quotaMode === "used" && view && view.usedText
+    ? Object.assign({}, view, { text: view.usedText })
+    : view);
+}
+
+// applyQuotaDial 把分组圆环画成「剩余 / 已用额度」：有总量才画比例，只有余额
+// 或没有读数时显示「—」，不拿 100% 冒充。规则在 quota-mode.js 里单测。
+function applyQuotaDial(dial, percent, remainingPct) {
+  if (!dial) return;
+  const readout = quotaDialReadout(percent, quotaMode);
+  const tone = quotaTone(remainingPct);
+  dial.classList.remove("good", "warn", "bad");
+  if (tone) dial.classList.add(tone);
+  dial.classList.toggle("unknown", readout.percent == null);
+  dial.classList.toggle("used", normalizeQuotaMode(quotaMode) === "used");
+  dial.style.setProperty("--p", readout.percent == null ? "0" : String(readout.percent));
+  const value = dial.querySelector("b");
+  if (value) value.textContent = readout.text;
+  dial.title = readout.title;
+  // 圆环本体是装饰，真正的读数在相邻的额度文案里；给读屏一个完整句子。
+  dial.setAttribute("role", "img");
+  dial.setAttribute("aria-label", readout.ariaLabel);
+}
+
+// syncQuotaModeButtons 同步标题行上唯一的「剩余 / 已用」切换按钮。
+function syncQuotaModeButtons() {
+  document.querySelectorAll(".quota-mode-toggle").forEach(function (button) {
+    const mode = quotaModeLabel(quotaMode);
+    button.textContent = mode;
+    button.setAttribute("aria-pressed", quotaMode === "used" ? "true" : "false");
+    button.title = "当前显示额度" + mode + "，点击切换";
+  });
+}
+
+function setQuotaMode(next) {
+  quotaMode = normalizeQuotaMode(next);
+  writeStoredValue("qka.panel.quotaMode", quotaMode);
+  syncQuotaModeButtons();
+  // 口径变了要读屏播报一次，否则只有视觉上的百分比在变。
+  const toggle = document.getElementById("quota-mode");
+  if (toggle) toggle.setAttribute("aria-label", "额度显示" + quotaModeLabel(quotaMode) + "，点击切换口径");
+  if (lastStatusView) {
+    render(lastStatusView);
+    return;
+  }
+  // 首屏还没拿到状态时也要立刻重画额度区，避免按钮点了没反应。
+  document.querySelectorAll("#targets .summary.with-quota").forEach(function (state) {
+    const dial = state.querySelector(".summary-ring");
+    const text = state.querySelector(".quota-summary-text");
+    const app = state.closest(".app");
+    const group = currentAccounts.filter(function (account) {
+      return account.target === (app && app.dataset.target);
+    });
+    if (dial && group.length) fillGroupQuota(dial, text, group, summaryFor(group));
+  });
+}
+
+// fillGroupQuota 为供应商分组异步补额度：圆环取该组所有账号同一口径的均值，
+// 文字取第一个有窗口的账号（与账号卡同一套「剩余 / 总量」文案）。只有拿到
+// 总量的账号参与平均；一个都没有就显示「—」。
+async function fillGroupQuota(dial, textNode, accounts, summary) {
+  const readings = await Promise.all(accounts.map(loadAccountQuota));
+  const known = readings
+    .map(function (reading) { return quotaPercent(reading, quotaMode); })
+    .filter(function (value) { return value != null; });
+  const remaining = readings
+    .map(function (reading) { return quotaPercent(reading, "remaining"); })
+    .filter(function (value) { return value != null; });
+  const percent = known.length
+    ? known.reduce(function (sum, value) { return sum + value; }, 0) / known.length
+    : null;
+  const remainingAvg = remaining.length
+    ? remaining.reduce(function (sum, value) { return sum + value; }, 0) / remaining.length
+    : null;
+  if (textNode) {
+    const view = readings.map(quotaViewForReading).find(Boolean);
+    const full = view
+      ? quotaMode === "used" && view.usedPct != null
+        ? (view.usedText || "已用 " + Math.round(view.usedPct) + "%")
+        : view.text
+      : "";
+    // 分组头只有一行额度文案：去掉「窗口名 · 」前缀与「总量 」字样，
+    // 只保留「剩余 803 / 3,000」，完整原文放 title 里备查。
+    textNode.textContent = full
+      ? full.replace(/^.*?· /, "").replace("总量 ", "")
+      : "额度读取中";
+    textNode.title = full;
+  }
+  if (dial.isConnected) applyQuotaDial(dial, percent, remainingAvg);
 }
 
 function accountNode(account) {
@@ -505,6 +731,9 @@ function accountNode(account) {
   } else {
     meta.textContent = "受管来源 · 待检查";
   }
+  if (activityEnabledFor(account)) {
+    meta.textContent += " · " + activityStateLabel(account);
+  }
   copy.appendChild(meta);
   // 额度行：与主窗口同一套口径（剩余 / 总量）。先渲染账号卡，再异步补最近
   // 一次额度观测；供应商只在用量窗口里给额度时也能显示出来。
@@ -527,15 +756,41 @@ function accountNode(account) {
     });
     copy.appendChild(strip);
   }
+  // 账号级手动入口：小窗里直接执行，不必跳主窗口。签到沿用 ProvidersRun
+  // 的 checkin；活跃走 ActivityRun（受当天幂等与冷却约束）。
+  const actions = document.createElement("div");
+  actions.className = "acct-actions";
+  const checkinButton = document.createElement("button");
+  checkinButton.type = "button";
+  checkinButton.className = "acct-action";
+  checkinButton.textContent = "手动签到";
+  checkinButton.addEventListener("click", function (event) {
+    event.stopPropagation();
+    runAccountAction(checkinButton, "checkin", account);
+  });
+  actions.appendChild(checkinButton);
+  if (activityEnabledFor(account)) {
+    const activityButton = document.createElement("button");
+    activityButton.type = "button";
+    activityButton.className = "acct-action";
+    activityButton.textContent = "手动活跃";
+    activityButton.title = activityStateLabel(account);
+    activityButton.addEventListener("click", function (event) {
+      event.stopPropagation();
+      runAccountAction(activityButton, "activity", account);
+    });
+    actions.appendChild(activityButton);
+  }
+  copy.appendChild(actions);
   node.appendChild(copy);
   fillAccountQuota(quotaLine, account, operation);
 
-  const action = document.createElement("button");
-  action.className = "mini-action" + (stateClass(state) === "bad" ? " danger" : "");
-  action.type = "button";
-  action.textContent = account.source_health === "reauth_required" ? "处理" :
-    state === "manual_required" ? "复查" : "证据";
-  action.addEventListener("click", function (event) {
+  // 行尾按钮只负责打开主窗口详情；手动签到/活跃已经放到操作区。
+  const evidence = document.createElement("button");
+  evidence.className = "mini-action" + (stateClass(state) === "bad" ? " danger" : "");
+  evidence.type = "button";
+  evidence.textContent = account.source_health === "reauth_required" ? "处理" : "证据";
+  evidence.addEventListener("click", function (event) {
     event.stopPropagation();
     openCheckin({
       target: account.target,
@@ -543,7 +798,7 @@ function accountNode(account) {
       scope: needsAttention(account) ? "attention" : "account",
     });
   });
-  node.appendChild(action);
+  node.appendChild(evidence);
   function activateAccount() {
     openCheckin({
       target: account.target,
@@ -602,11 +857,18 @@ function render(view) {
     summaryData.done + "<small>个</small>";
   document.getElementById("summary-attention").innerHTML =
     summaryData.attention + "<small>个</small>";
+  const attentionTile = document.getElementById("summary-attention");
+  if (attentionTile) {
+    const tile = attentionTile.closest(".summary-tile");
+    if (tile) tile.classList.toggle("has-attention", summaryData.attention > 0);
+  }
   const badge = document.getElementById("checkin-badge");
   badge.hidden = summaryData.attention === 0;
   badge.textContent = String(summaryData.attention);
+  // status.View 没有 updated_at；以本次渲染完成的时刻作为「更新于」。
+  const updated = new Date().toLocaleTimeString("zh-CN", { hour12: false });
   document.getElementById("checkin-updated").textContent =
-    "更新于 " + new Date().toLocaleTimeString("zh-CN", { hour12: false });
+    updated === "—" ? "等待刷新" : "更新于 " + updated;
 
   if (!currentAccounts.length) {
     box.classList.add("empty-list");
@@ -625,6 +887,7 @@ function render(view) {
   });
 
   currentTargets = Object.keys(grouped).sort();
+  document.getElementById("checkin-count").textContent = String(currentTargets.length);
   currentTargets.forEach(function (target) {
     const group = grouped[target];
     const provider = providerForTarget(target);
@@ -633,10 +896,16 @@ function render(view) {
     const app = document.createElement("section");
     app.className = "app" + (expanded[target] ? " open" : "");
     app.dataset.target = target;
-    const head = document.createElement("button");
-    head.type = "button";
+    // 分组头拆成「标题区（展开/收起）」和「额度区（独立按钮）」：额度区里的
+    // 「剩余 / 已用」切换不能连带展开账号，否则点一下切换就跳一层。
+    const head = document.createElement("div");
     head.className = "app-head";
-    head.setAttribute("aria-expanded", expanded[target] ? "true" : "false");
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "app-toggle";
+    toggle.setAttribute("aria-expanded", expanded[target] ? "true" : "false");
+    toggle.setAttribute("aria-label",
+      (expanded[target] ? "收起 " : "展开 ") + (provider.name || provider.id || target));
     head.appendChild(providerMarkNode(provider));
     const who = document.createElement("div");
     who.className = "who";
@@ -648,18 +917,32 @@ function render(view) {
     sub.textContent = "签到 · " + group.length + " 个账号";
     who.appendChild(name);
     who.appendChild(sub);
-    head.appendChild(who);
+    toggle.appendChild(who);
+    head.appendChild(toggle);
 
     const summary = summaryFor(group);
     const state = document.createElement("div");
     state.className = "summary " + summary.cls;
-    const title = document.createElement("b");
-    title.textContent = summary.title;
-    const detail = document.createElement("small");
-    detail.textContent = summary.sub;
-    state.appendChild(title);
-    state.appendChild(detail);
+    const dial = document.createElement("span");
+    dial.className = "summary-ring";
+    const percent = document.createElement("b");
+    percent.textContent = "—";
+    percent.setAttribute("aria-hidden", "true");
+    dial.appendChild(percent);
+    applyQuotaDial(dial, null, null);
+    const quotaText = document.createElement("small");
+    quotaText.className = "quota-summary-text";
+    quotaText.textContent = "额度读取中";
+    const label = document.createElement("small");
+    label.className = "quota-status-text";
+    label.textContent = summary.title;
+    // 文字在中间、圆环在右侧；口径切换只保留分组标题行的一个总开关。
+    state.appendChild(quotaText);
+    state.appendChild(label);
+    state.appendChild(dial);
+    state.classList.add("with-quota");
     head.appendChild(state);
+    fillGroupQuota(dial, quotaText, group, summary);
 
     const chevron = document.createElement("span");
     chevron.className = "chev";
@@ -667,12 +950,16 @@ function render(view) {
       '<path d="m3 6 5 5 5-5" stroke="currentColor" stroke-width="1.5" ' +
       'stroke-linecap="round"/></svg>';
     head.appendChild(chevron);
-    head.addEventListener("click", function () {
+    function toggleGroup() {
       expanded[target] = !expanded[target];
       app.classList.toggle("open", expanded[target]);
-      head.setAttribute("aria-expanded", expanded[target] ? "true" : "false");
+      toggle.setAttribute("aria-expanded", expanded[target] ? "true" : "false");
+      toggle.setAttribute("aria-label",
+        (expanded[target] ? "收起 " : "展开 ") + (provider.name || provider.id || target));
       syncPanelCollapseButton();
-    });
+    }
+    toggle.addEventListener("click", toggleGroup);
+    chevron.addEventListener("click", toggleGroup);
     app.appendChild(head);
 
     const accountList = document.createElement("div");
@@ -683,6 +970,7 @@ function render(view) {
     app.appendChild(accountList);
     box.appendChild(app);
   });
+  syncQuotaModeButtons();
   syncPanelCollapseButton();
 
   const alert = document.getElementById("alert");
@@ -730,6 +1018,7 @@ function refresh() {
     try {
       const status = asJSON(await Bound.Status());
       await loadProviderInfo();
+      await refreshActivity();
       render(status);
       panelLoadedOnce = true;
       panelRetryCount = 0;
@@ -751,45 +1040,88 @@ function refresh() {
   return refreshInFlight;
 }
 
-function renderSparkline() {
-  const sparkline = document.getElementById("panel-speed-sparkline");
-  sparkline.replaceChildren();
-  const max = Math.max.apply(null, speedHistory.concat([1]));
-  speedHistory.forEach(function (value, index) {
-    const bar = document.createElement("i");
-    const ratio = Math.max(0.08, value / max);
-    bar.style.height = Math.round(ratio * 100) + "%";
-    bar.classList.toggle("hot", index === speedHistory.length - 1 && value > 0);
-    sparkline.appendChild(bar);
-  });
+// refreshActivity 拉取每日活跃投影；小窗不常驻轮询，只在打开面板、切回签到页
+// 或手动执行后刷新，避免隐藏窗口反复重建。
+async function refreshActivity() {
+  try {
+    latestActivity = asJSON(await Bound.ActivityView());
+  } catch (_) {
+    latestActivity = null;
+  }
+  return latestActivity;
 }
 
-function seedSpeedHistory(output) {
-  if (speedHistorySeeded || output <= 0) return;
-  const shape = [
-    0.14, 0.23, 0.19, 0.38, 0.31, 0.52, 0.42, 0.67,
-    0.54, 0.76, 0.62, 0.84, 0.71, 0.93, 0.80, 0.88,
-    0.73, 0.96, 0.82, 1, 0.91, 0.97, 0.89, 1,
-  ];
-  shape.forEach(function (ratio, index) {
-    speedHistory[index] = output * ratio;
+function renderSparkline() {
+  const canvas = document.getElementById("panel-speed-sparkline");
+  const windowData = trendWindow(speedHistory);
+  if (canvas) {
+    drawSparkline(canvas, windowData.values, {
+      redline: latestSpeedRedline,
+      peak: latestSpeedPeak,
+      times: windowData.times,
+      now: Date.now(),
+      label: "tok/s",
+    });
+  }
+  renderHeatmap();
+  const meta = document.getElementById("panel-speed-activity-meta");
+  if (meta) {
+    const active = activeSampleCount(speedHistory.values);
+    meta.textContent = active
+      ? "最近 " + speedHistory.values.length + " 次采样 · " + active + " 次有输出"
+      : "最近 " + speedHistory.values.length + " 次采样 · 暂无输出";
+  }
+}
+
+// renderHeatmap 把采样摊成 4×24 的密集格子：颜色越深表示那一次采样速度越高。
+// 和 TokenTracker 的 ACTIVITY 一样，这里只展示真实采样，没有数据就是空格，
+// 不铺假历史。
+function renderHeatmap() {
+  const box = document.getElementById("panel-speed-heatmap");
+  if (!box) return;
+  box.replaceChildren();
+  const peak = Math.max(latestSpeedPeak, latestSpeedRedline, 1);
+  speedHistory.values.forEach(function (value) {
+    const cell = document.createElement("i");
+    const heat = value <= 0 ? 0 : Math.min(1, value / peak);
+    const level = heat <= 0 ? 0 : Math.max(1, Math.min(5, Math.ceil(heat * 5)));
+    cell.dataset.level = String(level);
+    cell.title = compactTokenRate(value) + " tok/s";
+    box.appendChild(cell);
   });
-  speedHistorySeeded = true;
 }
 
 function renderSpeedDirectory(sources, sessions, idleCount) {
   const list = document.getElementById("panel-sources");
   list.replaceChildren();
-  const sourceRows = Array.isArray(sources) ? sources : [];
-  const sessionRows = Array.isArray(sessions) ? sessions : [];
+  latestSpeedSources = Array.isArray(sources) ? sources : [];
+  latestSpeedSessions = Array.isArray(sessions) ? sessions : [];
+  latestSpeedIdleCount = Number(idleCount) || 0;
+  const allSourceRows = latestSpeedSources;
+  const activeSourceCount = allSourceRows.filter(function (source) {
+    return Number(source.output_tokens_per_second) > 0 ||
+      Number(source.generating_agents) > 0;
+  }).length;
+  const sourceRows = speedSourceFilter === "live"
+    ? allSourceRows.filter(function (source) {
+      return Number(source.output_tokens_per_second) > 0 ||
+        Number(source.generating_agents) > 0;
+    })
+    : allSourceRows;
+  const sessionRows = speedSourceFilter === "live"
+    ? latestSpeedSessions.filter(function (session) { return !!session.generating; })
+    : latestSpeedSessions;
   document.getElementById("panel-source-count").textContent =
-    sourceRows.length + " 个 Agent";
+    activeSourceCount + "/" + allSourceRows.length + " 活跃";
   document.getElementById("panel-session-count").textContent =
     sessionRows.length ? "最近 10 分钟 · " + sessionRows.length + " 个会话" : "暂无近期会话";
+  renderSourceMix(allSourceRows);
   if (!sourceRows.length && !sessionRows.length) {
     const empty = document.createElement("div");
     empty.className = "agent-empty";
-    empty.textContent = "未发现本机 Agent 数据源";
+    empty.textContent = speedSourceFilter === "live"
+      ? "当前没有正在生成的 Agent"
+      : "未发现本机 Agent 数据源";
     list.appendChild(empty);
     return;
   }
@@ -989,8 +1321,8 @@ function renderSpeedDirectory(sources, sessions, idleCount) {
 
   sessionsBySource.forEach(function (orphanSessions, sourceKey) {
     const row = document.createElement("article");
-    row.className = "agent-card";
     const generating = orphanSessions.some(function (item) { return !!item.generating; });
+    row.className = "agent-card" + (generating ? " generating" : "");
     const sessionsId = "agent-sessions-orphan-" +
       sourceKey.replace(/[^a-z0-9_-]/gi, "-");
     const rendered = renderAgentHead({
@@ -1028,6 +1360,39 @@ function renderSpeedDirectory(sources, sessions, idleCount) {
   }
 }
 
+function renderSourceMix(sources) {
+  const track = document.getElementById("panel-source-mix-track");
+  const label = document.getElementById("panel-source-mix-label");
+  if (!track || !label) return;
+  track.replaceChildren();
+  const colors = ["var(--accent)", "#38bdf8", "var(--green)", "var(--amber)"];
+  const rows = (Array.isArray(sources) ? sources : [])
+    .map(function (source) {
+      return {
+        label: source.label || source.source || "Agent",
+        value: Math.max(0, Number(source.output_tokens_per_second) || 0),
+      };
+    })
+    .filter(function (source) { return source.value > 0; })
+    .sort(function (a, b) { return b.value - a.value; });
+  const total = rows.reduce(function (sum, source) { return sum + source.value; }, 0);
+  if (!rows.length || total <= 0) {
+    label.textContent = "暂无数据";
+    return;
+  }
+  const top = rows.slice(0, 4);
+  top.forEach(function (source, index) {
+    const segment = document.createElement("i");
+    segment.style.width = (source.value / total * 100).toFixed(1) + "%";
+    segment.style.background = colors[index % colors.length];
+    segment.title = source.label + " · " + Math.round(source.value / total * 100) + "%";
+    track.appendChild(segment);
+  });
+  label.textContent = top.slice(0, 2).map(function (source) {
+    return String(source.label).split(/\s+/)[0] + " " + Math.round(source.value / total * 100) + "%";
+  }).join(" · ");
+}
+
 function formatUpdated(value) {
   if (!value) return "—";
   const date = new Date(value);
@@ -1045,6 +1410,25 @@ function formatUpdated(value) {
 function animateOutput(target) {
   const el = document.getElementById("panel-speed-output");
   if (!el) return;
+  const now = performance.now();
+  const changed = Math.abs(target - animatedOutput) > 0.05;
+  if (changed && lastSpeedCommitAt &&
+      now - lastSpeedCommitAt < PANEL_SPEED_COMMIT_MS) {
+    // 节流窗口内先记下最新值，窗口结束时补画一次；否则停止生成后最后
+    // 一次变化会被永久丢掉，数字停在旧值上。
+    pendingSpeedOutput = target;
+    if (!pendingSpeedTimer) {
+      pendingSpeedTimer = window.setTimeout(function () {
+        pendingSpeedTimer = 0;
+        const next = pendingSpeedOutput;
+        pendingSpeedOutput = null;
+        if (next != null) animateOutput(next);
+      }, PANEL_SPEED_COMMIT_MS - (now - lastSpeedCommitAt));
+    }
+    return;
+  }
+  pendingSpeedOutput = null;
+  lastSpeedCommitAt = now;
   if (animationFrame) cancelAnimationFrame(animationFrame);
   const reduced = window.matchMedia &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -1102,7 +1486,6 @@ function renderSpeed(raw) {
   const view = raw ? asJSON(raw) : null;
   const card = document.getElementById("panel-speed");
   const output = Number(view && view.output_tokens_per_second) || 0;
-  const previousOutput = latestSpeedOutput;
   latestSpeedOutput = output;
   latestSpeedActive = !!(view && view.active);
   latestTodayTokens = Math.max(0, Number(view && view.today_total_tokens) || 0);
@@ -1115,14 +1498,20 @@ function renderSpeed(raw) {
     document.getElementById("panel-speed-updated").textContent = "—";
     document.getElementById("panel-speed-agents").textContent = "0";
     document.getElementById("panel-speed-today").textContent = "0";
+    document.getElementById("panel-peak-speed").textContent = "0";
+    document.getElementById("panel-today-output").textContent = "0";
+    document.getElementById("panel-today-input").textContent = "0";
+    document.getElementById("panel-today-requests").textContent = "0";
+    document.getElementById("panel-today-average").textContent = "0";
     document.getElementById("panel-source-count").textContent = "0 个 Agent";
     document.getElementById("panel-session-count").textContent = "暂无近期会话";
+    latestSpeedRedline = DEFAULT_REDLINE;
+    latestSpeedPeak = 0;
     renderPanelTitle(null);
     renderSpeedDirectory([], []);
     const badge = document.getElementById("speed-badge");
     badge.hidden = true;
-    speedHistory.shift();
-    speedHistory.push(0);
+    pushSpeedSample(speedHistory, 0);
     renderSparkline();
     animateOutput(0);
     updatePetForDailyTokens(0);
@@ -1130,9 +1519,9 @@ function renderSpeed(raw) {
   }
 
   const generating = Number(view.generating_agents) || 0;
-  document.getElementById("panel-speed-state").textContent =
-    generating > 0 ? "生成中 " + generating :
-      (view.active ? "最近一次响应已完成解码" : "当前空闲");
+  const stateText = generating > 0 ? "正在生成 " + generating + " 个 Agent" :
+    (view.active ? "最近一次响应已完成解码" : "当前空闲");
+  document.getElementById("panel-speed-state").textContent = stateText;
   document.getElementById("panel-speed-updated").textContent =
     formatUpdated(view.updated_at);
   document.getElementById("panel-speed-title").textContent = view.title || "待机";
@@ -1146,29 +1535,25 @@ function renderSpeed(raw) {
     String(activeAgents || generating);
   document.getElementById("panel-speed-today").textContent =
     compactTokenCount(Number(view.today_total_tokens) || 0);
+  latestSpeedRedline = Number(view.redline_tokens_per_second) || DEFAULT_REDLINE;
+  latestSpeedPeak = Number(view.peak_today_tokens_per_second) || 0;
+  document.getElementById("panel-peak-speed").textContent =
+    compactTokenRate(latestSpeedPeak);
+  document.getElementById("panel-today-output").textContent =
+    compactTokenCount(Number(view.today_output_tokens) || 0);
+  document.getElementById("panel-today-input").textContent =
+    compactTokenCount(Number(view.today_input_tokens) || 0);
+  document.getElementById("panel-today-requests").textContent =
+    (Number(view.today_requests) || 0).toLocaleString("zh-CN");
+  document.getElementById("panel-today-average").textContent =
+    compactTokenRate(Number(view.today_average_tokens_per_second) || 0);
   renderPanelTitle(view);
   renderSpeedDirectory(view.sources || [], view.sessions || [],
     Number(view.idle_source_count) || 0);
   const badge = document.getElementById("speed-badge");
   badge.hidden = output <= 0 && generating === 0;
   badge.textContent = generating > 0 ? String(generating) : compactTokenRate(output);
-  if (output > previousOutput + 0.5 && latestSpeedActive) {
-    card.classList.remove("rate-bump");
-    // 双 rAF 等下一帧再挂 class：不用 void offsetWidth 强制同步 reflow。
-    requestAnimationFrame(function () {
-      requestAnimationFrame(function () {
-        if (latestSpeedActive) card.classList.add("rate-bump");
-      });
-    });
-    // 监听只挂在真正触发动画的路径上：此前每次 renderSpeed 都注册一个
-    // animationend（无动画时永不触发），空闲一整天会累积数万个闭包。
-    card.addEventListener("animationend", function () {
-      card.classList.remove("rate-bump");
-    }, { once: true });
-  }
-  seedSpeedHistory(output);
-  speedHistory.shift();
-  speedHistory.push(output);
+  pushSpeedSample(speedHistory, output);
   renderSparkline();
   animateOutput(output);
   updatePetForDailyTokens(latestTodayTokens);
@@ -1393,39 +1778,16 @@ function renderPet() {
   document.getElementById("pet-stage-label").innerHTML =
     romanStage(tier) + " <small>/ III 技能</small>";
 
-  const nextTier = tier < 3 ? tier + 1 : 0;
-  if (nextTier) {
-    const from = evolutionThreshold(tier);
-    const to = evolutionThreshold(nextTier);
-    const progress = Math.max(
-      3,
-      Math.min(100, (latestTodayTokens - from) / Math.max(1, to - from) * 100)
-    );
-    document.getElementById("pet-progress-title").textContent =
-      "下一技能等级 · " + romanStage(nextTier);
-    document.getElementById("pet-progress-copy").textContent =
-      compactTokenCount(latestTodayTokens) + " / " + compactTokenCount(to) + " Token";
-    document.getElementById("pet-progress").style.width = progress + "%";
-  } else {
-    const capped = latestTodayTokens >= POKEMON_MAX_DAILY_TOKENS;
-    const progress = capped
-      ? 100
-      : Math.max(
-        5,
-        Math.min(
-          100,
-          (latestTodayTokens - POKEMON_EVOLUTION_THRESHOLDS[2]) /
-            Math.max(1, POKEMON_MAX_DAILY_TOKENS - POKEMON_EVOLUTION_THRESHOLDS[2]) *
-            100
-        )
-      );
-    document.getElementById("pet-progress-title").textContent =
-      capped ? "技能特效已达顶峰" : "技能特效强化中";
-    document.getElementById("pet-progress-copy").textContent =
-      compactTokenCount(latestTodayTokens) + " / " +
-      compactTokenCount(POKEMON_MAX_DAILY_TOKENS) + " Token";
-    document.getElementById("pet-progress").style.width = progress + "%";
-  }
+  // 进度条规则在 pokemon-art.js 的 skillProgressForDailyTokens 里单测：
+  // 升级段按相邻阈值插值，满级后按 4 亿 → 10 亿继续强化。
+  const progress = skillProgressForDailyTokens(latestTodayTokens);
+  document.getElementById("pet-progress-title").textContent = progress.next
+    ? "下一技能等级 · " + romanStage(progress.next)
+    : (progress.capped ? "技能特效已达顶峰" : "技能特效强化中");
+  document.getElementById("pet-progress-copy").textContent =
+    compactTokenCount(latestTodayTokens) + " / " +
+    compactTokenCount(progress.target) + " Token";
+  document.getElementById("pet-progress").style.width = progress.percent + "%";
 
   document.querySelectorAll("button[data-pet-id]").forEach(function (button) {
     const candidate = petCatalog.find(function (entry) {
@@ -2171,6 +2533,9 @@ document.getElementById("refresh").addEventListener("click", function () {
 document.getElementById("open-main-top").addEventListener("click", openMain);
 document.getElementById("account-privacy").addEventListener("click", function () {
   toggleAccountPrivacy();
+});
+document.getElementById("quota-mode").addEventListener("click", function () {
+  setQuotaMode(toggleQuotaMode(quotaMode));
 });
 document.getElementById("checkin-collapse-all").addEventListener("click", function () {
   if (!currentTargets.length) return;

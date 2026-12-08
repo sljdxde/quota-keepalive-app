@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="QKA 原创训练员头像">
+  <defs>
+    <linearGradient id="hair" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#d54882"/>
+      <stop offset="1" stop-color="#7f245b"/>
+    </linearGradient>
+    <linearGradient id="cloth" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#303241"/>
+      <stop offset="1" stop-color="#11121b"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="256" cy="465" rx="94" ry="17" fill="#13202a" opacity=".16"/>
+  <path d="M175 222c-31 12-54 42-63 78l-17 78 42 14 26-71 22 102h38l13-116 8-76z" fill="url(#cloth)"/>
+  <path d="M337 222c31 12 54 42 63 78l17 78-42 14-26-71-22 102h-38l-13-116-8-76z" fill="url(#cloth)"/>
+  <path d="M201 234c14-17 32-27 55-27s41 10 55 27l18 123c-19 19-42 29-73 29s-54-10-73-29z" fill="url(#cloth)"/>
+  <path d="M218 244h76l-7 106-31 26-31-26z" fill="#d54882"/>
+  <path d="M227 283c18 9 40 9 58 0l-5 65-24 22-24-22z" fill="#ece9f1"/>
+  <circle cx="256" cy="160" r="76" fill="#f0b59a"/>
+  <path d="M180 163c-2-70 25-111 78-111 57 0 90 46 81 122-22-17-42-27-61-32-19 21-52 33-98 37z" fill="url(#hair)"/>
+  <path d="M181 140c-28 9-42 33-35 63 6 26 23 42 49 43l10-54zM331 140c28 9 42 33 35 63-6 26-23 42-49 43l-10-54z" fill="url(#hair)"/>
+  <path d="M214 157c10-8 22-8 32 0M266 157c10-8 22-8 32 0" fill="none" stroke="#592840" stroke-width="7" stroke-linecap="round"/>
+  <ellipse cx="230" cy="172" rx="8" ry="10" fill="#2f8e78"/>
+  <ellipse cx="282" cy="172" rx="8" ry="10" fill="#2f8e78"/>
+  <path d="M240 205c10 7 22 7 32 0" fill="none" stroke="#9d4d5e" stroke-width="5" stroke-linecap="round"/>
+  <path d="M166 302c35-18 49-40 58-76l32 3-4 79-48 32zM346 302c-35-18-49-40-58-76l-32 3 4 79 48 32z" fill="#f2f0f4" opacity=".92"/>
+  <path d="M182 372h148l-10 47H192z" fill="#d9b54f"/>
+  <path d="M219 419h74l15 49H204z" fill="url(#cloth)"/>
+</svg>

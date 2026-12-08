@@ -91,6 +91,76 @@ const POKEMON_SOURCE = [
       "十万伏特的进度条正在发光。",
     ],
   },
+  {
+    id: "gengar",
+    name: "耿鬼",
+    stageNames: ["耿鬼"],
+    stages: [{ name: "耿鬼", sprite: "gengar.png", model: "./assets/pokemon3d/94.glb" }],
+    subtitle: "影之道馆伙伴；表现保持 2D 首形态，技能继续按当日 Token 强化。",
+    accent: "#8657af",
+    effect: "electric",
+    messages: ["影子正在跟着鼠标移动。", "影之道馆的力量已经连接。", "暗影波动蓄力完成。"],
+  },
+  {
+    id: "eevee",
+    name: "伊布",
+    stageNames: ["伊布"],
+    stages: [{ name: "伊布", sprite: "eevee.png", model: "./assets/pokemon3d/133.glb" }],
+    subtitle: "岩之道馆伙伴；表现保持 2D 首形态，技能继续按当日 Token 强化。",
+    accent: "#a67c4c",
+    effect: "leaf",
+    messages: ["伊布眨了眨眼。", "岩之道馆的进度已经记录。", "适应之力准备就绪。"],
+  },
+  {
+    id: "snorlax",
+    name: "卡比兽",
+    stageNames: ["卡比兽"],
+    stages: [{ name: "卡比兽", sprite: "snorlax.png", model: "./assets/pokemon3d/143.glb" }],
+    subtitle: "梦之道馆伙伴；表现保持 2D 首形态，技能继续按当日 Token 强化。",
+    accent: "#398b88",
+    effect: "water",
+    messages: ["卡比兽翻了个身。", "梦之道馆的能量正在聚集。", "睡梦冲击准备就绪。"],
+  },
+  {
+    id: "dragonite",
+    name: "快龙",
+    stageNames: ["快龙"],
+    stages: [{ name: "快龙", sprite: "dragonite.png", model: "./assets/pokemon3d/149.glb" }],
+    subtitle: "龙之道馆伙伴；表现保持 2D 首形态，技能继续按当日 Token 强化。",
+    accent: "#df9b42",
+    effect: "electric",
+    messages: ["快龙展开了翅膀。", "龙之道馆已经响应。", "龙之波动准备就绪。"],
+  },
+  {
+    id: "jessie",
+    name: "武藏",
+    stageNames: ["武藏"],
+    stages: [{ name: "武藏", sprite: "jessie.svg", model: null }],
+    subtitle: "八座常规道馆全部解锁后获得；当前提供本地 2D 立绘。",
+    accent: "#a34c63",
+    effect: "ember",
+    messages: ["武藏已经就位。", "火箭队秘馆的彩蛋仍在存档里。", "今天的舞台准备好了。"],
+  },
+  {
+    id: "james",
+    name: "小次郎",
+    stageNames: ["小次郎"],
+    stages: [{ name: "小次郎", sprite: "james.svg", model: null }],
+    subtitle: "八座常规道馆全部解锁后获得；当前提供本地 2D 立绘。",
+    accent: "#7964ac",
+    effect: "leaf",
+    messages: ["小次郎带着玫瑰来了。", "火箭队秘馆的彩蛋仍在存档里。", "今天的计划已经写进图鉴。"],
+  },
+  {
+    id: "meowth",
+    name: "喵喵",
+    stageNames: ["喵喵"],
+    stages: [{ name: "喵喵", sprite: "meowth.png", model: "./assets/pokemon3d/52.glb" }],
+    subtitle: "喵喵秘馆伙伴；八座常规道馆全部解锁后获得。",
+    accent: "#bb914b",
+    effect: "electric",
+    messages: ["喵喵亮出了爪子。", "喵喵秘馆的彩蛋仍在存档里。", "见面礼已经准备好了喵。"],
+  },
 ];
 
 function pokemonArtMarkup(pokemon) {
@@ -118,4 +188,30 @@ export function evolutionStageForDailyTokens(todayTotalTokens) {
     if (threshold > 0 && value >= threshold) stage = index + 1;
   });
   return stage;
+}
+
+// skillProgressForDailyTokens 返回技能进度条：
+//   stage  当前技能等级（1-3）
+//   next   下一等级（已满级为 0）
+//   percent 进度百分比（0-100）
+//   target 本段的目标 Token 数（满级时是当日封顶值）
+// 满级后按「4 亿 → 10 亿」继续强化，不再停在 100%。
+export function skillProgressForDailyTokens(todayTotalTokens) {
+  const value = Math.max(0, Number(todayTotalTokens) || 0);
+  const stage = evolutionStageForDailyTokens(value);
+  const next = stage < 3 ? stage + 1 : 0;
+  const from = POKEMON_EVOLUTION_THRESHOLDS[stage - 1] || 0;
+  const target = next
+    ? POKEMON_EVOLUTION_THRESHOLDS[next - 1]
+    : POKEMON_MAX_DAILY_TOKENS;
+  const span = Math.max(1, target - from);
+  const ratio = (value - from) / span;
+  const percent = Math.max(3, Math.min(100, ratio * 100));
+  return {
+    stage: stage,
+    next: next,
+    percent: value >= target ? 100 : percent,
+    target: target,
+    capped: value >= POKEMON_MAX_DAILY_TOKENS,
+  };
 }

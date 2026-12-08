@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="QKA 原创训练员头像">
+  <defs>
+    <linearGradient id="hair" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#9b87cf"/>
+      <stop offset="1" stop-color="#58488f"/>
+    </linearGradient>
+    <linearGradient id="cloth" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#303241"/>
+      <stop offset="1" stop-color="#11121b"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="256" cy="465" rx="94" ry="17" fill="#13202a" opacity=".16"/>
+  <path d="M176 224c-31 13-52 43-61 79l-16 77 41 14 25-70 22 101h38l13-115 8-77z" fill="url(#cloth)"/>
+  <path d="M336 224c31 13 52 43 61 79l16 77-41 14-25-70-22 101h-38l-13-115-8-77z" fill="url(#cloth)"/>
+  <path d="M201 234c14-17 32-27 55-27s41 10 55 27l18 123c-19 19-42 29-73 29s-54-10-73-29z" fill="url(#cloth)"/>
+  <path d="M221 246h70l-7 112-28 20-28-20z" fill="#7964ac"/>
+  <path d="M228 280c18 10 38 10 56 0l-5 70-23 18-23-18z" fill="#eeebf4"/>
+  <circle cx="256" cy="158" r="76" fill="#f1b49d"/>
+  <path d="M180 157c0-67 29-105 82-105 49 0 77 31 76 92-22-20-44-31-66-34-15-22-35-34-60-37-8 20-19 48-32 84z" fill="url(#hair)"/>
+  <path d="M188 123c-17 21-24 48-19 81 11 18 25 28 43 30l10-101zM324 123c17 21 24 48 19 81-11 18-25 28-43 30l-10-101z" fill="url(#hair)"/>
+  <path d="M214 155c10-7 21-7 31 0M267 155c10-7 21-7 31 0" fill="none" stroke="#463a59" stroke-width="7" stroke-linecap="round"/>
+  <ellipse cx="230" cy="170" rx="8" ry="10" fill="#5a85ae"/>
+  <ellipse cx="282" cy="170" rx="8" ry="10" fill="#5a85ae"/>
+  <path d="M240 204c10 8 22 8 32 0" fill="none" stroke="#a44d5f" stroke-width="5" stroke-linecap="round"/>
+  <path d="M164 300c36-17 51-39 61-75l32 3-5 78-47 32zM348 300c-36-17-51-39-61-75l-32 3 5 78 47 32z" fill="#f2f0f4" opacity=".93"/>
+  <g transform="translate(385 315) rotate(18)">
+    <path d="M0 48V-38" stroke="#346648" stroke-width="5" stroke-linecap="round"/>
+    <path d="M0 16c-24-28-39-3-31 13 7 13 21 13 31 1z" fill="#4f9a68"/>
+    <path d="M0 3c23-28 39-3 31 13-7 13-21 13-31 1z" fill="#69b17f"/>
+    <circle cx="0" cy="-23" r="22" fill="#c44760"/>
+    <path d="M-18-31c11 9 23 9 36 0M-13-14c8 8 18 8 26 0" fill="none" stroke="#e57a8e" stroke-width="5" stroke-linecap="round"/>
+  </g>
+  <path d="M182 372h148l-10 47H192z" fill="#d9b54f"/>
+  <path d="M219 419h74l15 49H204z" fill="url(#cloth)"/>
+</svg>

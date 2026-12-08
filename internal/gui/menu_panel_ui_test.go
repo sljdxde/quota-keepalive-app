@@ -40,7 +40,17 @@ func TestMenuPanelHasThreeCompleteWorkspaces(t *testing.T) {
 		`id="page-speed"`,
 		`id="page-pet"`,
 		`href="assets/title-system.css"`,
+		`href="assets/panel-redesign.css"`,
 		`id="panel-speed-sparkline"`,
+		`class="speed-caption"`,
+		`id="panel-peak-speed"`,
+		`id="panel-today-output"`,
+		`id="panel-today-input"`,
+		`id="panel-today-requests"`,
+		`id="panel-today-average"`,
+		`id="panel-source-mix-track"`,
+		`data-source-filter="all"`,
+		`data-source-filter="live"`,
 		`id="panel-sources"`,
 		`class="agent-list" id="panel-sources"`,
 		`id="pet-stage"`,
@@ -253,14 +263,22 @@ func TestMenuPanelSpeedMatchesAgentSpeedDensity(t *testing.T) {
 		`today_total_tokens`,
 		`generating_agents`,
 		`requestAnimationFrame(step)`,
-		`classList.add("rate-bump")`,
+		`PANEL_SPEED_COMMIT_MS`,
+		`renderHeatmap()`,
 		`speedHistory`,
-		`function seedSpeedHistory(output)`,
+		`function renderSparkline()`,
 		`source-live-dot`,
 		`session.generating`,
 		`formatUpdated(view.updated_at)`,
 		`document.getElementById("refresh").hidden = selected === "speed"`,
 		`count.textContent = "自动刷新"`,
+		`peak_today_tokens_per_second`,
+		`today_output_tokens`,
+		`today_input_tokens`,
+		`today_requests`,
+		`today_average_tokens_per_second`,
+		`function renderSourceMix(`,
+		`speedSourceFilter`,
 	)
 	if strings.Contains(page, "刷新速度") || strings.Contains(script, "刷新速度") {
 		t.Fatal("Token 速度页应自动刷新，不应保留手动刷新按钮")
@@ -551,7 +569,9 @@ func TestCheckinPanelNavigationCollapseAndHiddenScrollbars(t *testing.T) {
 		`function fillAccountQuota(`,
 		`Bound.ProvidersHistory(providerId, accountKey, 1)`,
 		`const ACCOUNT_QUOTA_CACHE_MS = 120000`,
-		`import { quotaViewForBalance, quotaViewForReading } from "./account-quota.js"`,
+		`quotaRemainingPercent,`,
+		`quotaViewForBalance,`,
+		`quotaViewForReading,`,
 		`quotaViewForBalance(operation && operation.balance)`,
 		`quotaViewForReading(reading)`,
 		`if (entry.message) chip.title = entry.message`,
@@ -586,6 +606,257 @@ func TestCheckinPanelNavigationCollapseAndHiddenScrollbars(t *testing.T) {
 	requireStrings(t, string(settings), "独立设置窗口滚动条",
 		`scrollbar-width: none`,
 		`*::-webkit-scrollbar`,
+	)
+}
+
+func TestCheckinPanelUsesQuotaPageCardRhythm(t *testing.T) {
+	page, script := readMenuPanelAssets(t)
+	requireStrings(t, page, "签到页额度页结构",
+		`id="checkin-count"`,
+		`class="section-name">签到</span>`,
+		`class="foot-meta" id="checkin-updated"`,
+	)
+	if strings.Contains(page, `class="muted" id="checkin-updated"`) {
+		t.Fatal("更新时间应放进底部状态行，避免和签到筛选操作挤在同一行")
+	}
+	requireStrings(t, script, "签到页完成环",
+		`attentionTile.closest(".summary-tile")`,
+		`classList.toggle("has-attention"`,
+		`dial.className = "summary-ring"`,
+		`function applyQuotaDial(dial, percent, remainingPct)`,
+		`quotaRemainingPercent`,
+		`fillGroupQuota(dial, quotaText, group, summary)`,
+	)
+	// 圆环必须明确标注口径，并可在「剩余 / 已用」之间切换；用户不能猜。
+	// 口径文案、健康度、读数规则已抽到 quota-mode.js，由 node 单测覆盖，
+	// 这里只锁面板侧的接线。
+	requireStrings(t, script, "签到页额度口径",
+		`from "./quota-mode.js"`,
+		`function setQuotaMode(next)`,
+		`quotaPercent(reading, quotaMode)`,
+		`classList.toggle("used", normalizeQuotaMode(quotaMode) === "used")`,
+		`view.usedText`,
+		`quotaDialReadout(percent, quotaMode)`,
+	)
+	// 小窗要能直接执行签到与活跃，不能只给「证据」跳主窗口。
+	requireStrings(t, script, "签到页手动执行",
+		`function runAccountAction(button, operation, account)`,
+		`Bound.ActivityRun(account.target, accountKey)`,
+		`Bound.ProvidersRun(account.target, accountKey, "checkin")`,
+		`checkinButton.textContent = "手动签到"`,
+		`activityButton.textContent = "手动活跃"`,
+	)
+	cssData, err := frontendFS.ReadFile("frontend/assets/panel-redesign.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireStrings(t, string(cssData), "签到页卡片样式",
+		`.summary-tile.attention.has-attention b`,
+		`.summary-ring {`,
+		`.summary-ring.unknown {`,
+		`.summary-ring.good {`,
+		`.quota-mode-toggle {`,
+		`.summary.with-quota {`,
+		`.app-head .app-toggle {`,
+		`.acct-actions {`,
+		`.checkin-page .list {`,
+		`flex: 0 0 auto;`,
+		`gap: 8px;`,
+		`.checkin-page .list.empty-list`,
+	)
+}
+
+func TestSpeedPanelUsesTokenTrackerLayout(t *testing.T) {
+	page, script := readMenuPanelAssets(t)
+	requireStrings(t, page, "速度页读数与热力格结构",
+		`class="speed-caption"`,
+		`class="speed-line"`,
+		`class="speed-title"`,
+		`id="panel-speed-output"`,
+		`class="speed-activity" aria-label="实时活动"`,
+		`id="panel-speed-heatmap"`,
+		`class="speed-trend"`,
+		`id="panel-speed-activity-meta"`,
+	)
+	// 用户明确要求去掉速率球：速度页不再挂 WebGL 球，也不再为隐藏页跑帧。
+	for _, forbidden := range []string{
+		`id="panel-speed-orb"`,
+		`panel-speed-orb-gl`,
+		`panel-speed-orb-fx`,
+		`speed-orb-readout`,
+	} {
+		if strings.Contains(page, forbidden) {
+			t.Errorf("速度页不应再保留速率球 %q", forbidden)
+		}
+	}
+	requireStrings(t, script, "速度页读数与采样",
+		`DEFAULT_REDLINE`,
+		`drawSparkline`,
+		`formatSpeed`,
+		`function animateOutput(target)`,
+		`function renderHeatmap()`,
+		`PANEL_SPEED_COMMIT_MS`,
+		`const speedHistory = createSpeedHistory()`,
+		`cell.dataset.level`,
+		// 横轴用真实采样时刻，不能用轮询间隔推算。
+		`times: windowData.times`,
+		`pushSpeedSample(speedHistory, output)`,
+	)
+	for _, forbidden := range []string{
+		`createAgentSpeedOrb`,
+		`initPanelSpeedOrb`,
+		`panelSpeedOrb`,
+	} {
+		if strings.Contains(script, forbidden) {
+			t.Errorf("速度页脚本不应再挂速率球 %q", forbidden)
+		}
+	}
+	cssData, err := frontendFS.ReadFile("frontend/assets/panel-redesign.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireStrings(t, string(cssData), "速度页卡片样式",
+		`.speed-caption {`,
+		`.speed-line strong {`,
+		`.speed-hero .speed-line strong.roll {`,
+		`.speed-heatmap {`,
+		`.speed-heatmap i[data-level="5"]`,
+		`.speed-trend {`,
+		`--glass-card:`,
+		`backdrop-filter: blur(14px)`,
+		// 趋势图高度要给坐标轴留位置，否则刻度会压到曲线。
+		`height: 76px;`,
+		// 面板是透明窗口：body 铺底色会把圆角窗口的四角填成直角。
+		`body {`,
+		`background: transparent;`,
+	)
+}
+
+// TestSpeedTrendDrawsAxes 锁住趋势图的坐标轴实现：
+// 只有曲线没有刻度时，用户读不出「多快」和「什么时候」。
+func TestSpeedTrendDrawsAxes(t *testing.T) {
+	vizData, err := frontendFS.ReadFile("frontend/assets/tokenspeed-viz.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	viz := string(vizData)
+	requireStrings(t, viz, "趋势图坐标轴",
+		`export function niceCeil(`,
+		`export function axisPlan(`,
+		`export function mapTrendPoints(`,
+		`function drawTrendAxes(`,
+		`function drawEmptyHint(`,
+		`function clockLabel(`,
+		// 横轴刻度用真实时间戳，断档处留空。
+		`useTime`,
+		// 空态不能画网格与峰值虚线，否则会穿过提示文字。
+		`grid: values.length >= 2 && hasTimeAxis`,
+		`peak > 0 && hasTimeAxis`,
+	)
+	if strings.Contains(viz, "const { plot, height, maxValue, unit, times, now, hasTimeAxis, theme, grid } = options;\n  const ticks = 3;") {
+		t.Fatal("刻度数量必须来自 axisPlan，不能在绘图里写死")
+	}
+}
+
+// TestCheckinQuotaModeHasSingleToggle 锁住「剩余 / 已用」只有一个总开关，
+// 并且按剩余比例判断健康度——切到已用时不能把 80% 已用画成绿色。
+func TestCheckinQuotaModeHasSingleToggle(t *testing.T) {
+	page, script := readMenuPanelAssets(t)
+	if got := strings.Count(page, `id="quota-mode"`); got != 1 {
+		t.Fatalf("额度口径开关应只有一个，实际 %d 个", got)
+	}
+	// 开关必须排在「全部收起」之后（Magpie 的右上角角标位置），
+	// 而不是夹在「签到」计数和占位之间。
+	toggleAt := strings.Index(page, `id="quota-mode"`)
+	collapseAt := strings.Index(page, `id="checkin-collapse-all"`)
+	if toggleAt < 0 || collapseAt < 0 || toggleAt < collapseAt {
+		t.Fatal("额度口径开关应位于标题行最右侧（全部收起之后）")
+	}
+	requireStrings(t, script, "签到页口径逻辑",
+		`from "./quota-mode.js"`,
+		`setQuotaMode(toggleQuotaMode(quotaMode))`,
+		`quotaDialReadout(percent, quotaMode)`,
+	)
+	modeData, err := frontendFS.ReadFile("frontend/assets/quota-mode.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireStrings(t, string(modeData), "额度口径纯逻辑",
+		`export function quotaTone(remainingPct)`,
+		`if (value <= 10) return "bad";`,
+		`if (value <= 30) return "warn";`,
+		`export function quotaDialReadout(percent, mode)`,
+		`"暂无额度总量 · 等待额度读数"`,
+	)
+}
+
+// TestPetProgressBarStaysVisible 锁住两个已修过的回归：
+//  1. 进度条渐变引用了只定义在舞台上的 --pet-accent，没有 fallback 时
+//     整条进度条计算为无效值、完全不可见；
+//  2. 进度百分比由 skillProgressForDailyTokens 统一计算，不再写死。
+func TestPetProgressBarStaysVisible(t *testing.T) {
+	page, script := readMenuPanelAssets(t)
+	requireStrings(t, page, "宠物进度条渐变",
+		`--pet-accent, var(--accent)`,
+	)
+	requireStrings(t, script, "宠物进度条计算",
+		`skillProgressForDailyTokens`,
+		`progress.percent + "%"`,
+	)
+	art, err := frontendFS.ReadFile("frontend/assets/pokemon-art.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireStrings(t, string(art), "宠物技能进度纯函数",
+		`export function skillProgressForDailyTokens(`,
+		`const next = stage < 3 ? stage + 1 : 0;`,
+		`percent: value >= target ? 100 : percent,`,
+		`capped: value >= POKEMON_MAX_DAILY_TOKENS,`,
+	)
+}
+
+// TestPanelFootStaysOpaque 锁住底栏不透明：底栏透明时滚动内容会从文字
+// 后面透出来，形成文字压文字。
+func TestPanelFootStaysOpaque(t *testing.T) {
+	cssData, err := frontendFS.ReadFile("frontend/assets/panel-redesign.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	css := string(cssData)
+	start := strings.Index(css, ".foot {")
+	if start < 0 {
+		t.Fatal("缺少 .foot 样式")
+	}
+	end := strings.Index(css[start:], "}")
+	if end < 0 {
+		t.Fatal(".foot 样式块不完整")
+	}
+	block := css[start : start+end]
+	if !strings.Contains(block, "background: var(--bg);") {
+		t.Error("底栏必须铺不透明底，否则滚动卡片会从文字后面透出")
+	}
+	if strings.Contains(block, "background: transparent;") {
+		t.Error("底栏不能是透明底")
+	}
+}
+
+// TestPanelPageKeepsBottomPadding 锁住滚动区底部留白：
+// 没有留白时最后一行卡片会贴着内容区下沿被硬切。
+func TestPanelPageKeepsBottomPadding(t *testing.T) {
+	cssData, err := frontendFS.ReadFile("frontend/assets/panel-redesign.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	css := string(cssData)
+	start := strings.Index(css, ".panel-page {")
+	if start < 0 {
+		t.Fatal("缺少 .panel-page 样式")
+	}
+	end := strings.Index(css[start:], "}")
+	block := css[start : start+end]
+	requireStrings(t, block, "滚动区底部留白",
+		`gap: var(--page-gap);`,
+		`padding-bottom: 8px;`,
 	)
 }
 

@@ -10,4 +10,8 @@ UI asset and is not claimed to be original QKA artwork.
 
 Source paths:
 
-- `sprites/pokemon/other/official-artwork/{1,2,3,4,5,6,7,8,9,25,26,10199}.png`
+- `sprites/pokemon/other/official-artwork/{1,2,3,4,5,6,7,8,9,25,26,52,94,133,143,149,10199}.png`
+
+The `jessie.svg` and `james.svg` illustrations are original QKA-made
+stylized trainer placeholders. They do not reuse artwork from Bulbapedia or
+another image host.

@@ -221,10 +221,6 @@
       var(--card);
     box-shadow: 0 0 0 .5px var(--line), 0 8px 20px rgba(20,22,30,.06);
   }
-  .speed-caption {
-    display: flex; align-items: center; gap: 7px;
-    color: var(--fg-2); font-size: var(--fs-sm); font-weight: 500;
-  }
   .speed-live {
     width: 7px; height: 7px; border-radius: 50%;
     background: var(--faint);
@@ -235,35 +231,7 @@
     box-shadow: 0 0 0 4px color-mix(in srgb, var(--blue) 14%, transparent);
     animation: panel-live 1.2s ease-in-out infinite;
   }
-  .speed-caption .spacer { flex: 1; }
   .speed-theme { color: var(--muted); font-size: var(--fs-xs); font-weight: 500; }
-  .speed-line { display: flex; align-items: baseline; gap: 7px; margin-top: 8px; }
-  .speed-line strong {
-    min-width: 1.6ch; color: var(--fg);
-    font-size: var(--fs-display); line-height: .94; font-weight: 700;
-    letter-spacing: -.055em; font-variant-numeric: tabular-nums;
-  }
-  /* 滚轮状态：位移单位是 em，行高必须为 1、字距必须为 0，
-     否则每位滚不到正确位置（会露出半截数字）。 */
-  /* 特异性要压过后面的 .speed-hero .speed-line strong（它会把 display 改成
-     inline-block、字距改成 -.065em，滚轮就滚不到位了）。 */
-  .speed-hero .speed-line strong.roll {
-    display: inline-flex;
-    align-items: flex-start;
-    line-height: 1;
-    letter-spacing: 0;
-  }
-  .speed-line small { color: var(--fg-2); font-size: var(--fs-md); font-weight: 600; }
-  .speed-line .speed-title {
-    margin-left: auto; align-self: center;
-    min-height: 32px; padding: 4px 12px; border-radius: 999px;
-    display: inline-flex; align-items: center; gap: 8px;
-    color: var(--title-accent); background: var(--title-accent-soft);
-    font-size: var(--fs-metric); font-weight: 700; white-space: nowrap;
-  }
-  .panel-speed-icon { width: 23px; height: 23px; flex: none; display: grid; place-items: center; }
-  .panel-speed-icon img { width: 23px; height: 23px; object-fit: contain; }
-  .panel-speed-icon svg { width: 16px; height: 16px; }
   @keyframes panel-live {
     50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--blue) 5%, transparent); }
   }
@@ -394,6 +362,23 @@
     gap: 3px;
     margin-top: 5px;
   }
+  .acct-actions {
+    display: flex;
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .acct-action {
+    min-height: 22px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 6px;
+    color: var(--accent);
+    background: var(--accent-soft);
+    font-size: var(--fs-3xs);
+    font-weight: 600;
+  }
+  .acct-action:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+  .acct-action:disabled { opacity: .55; }
   .op-chip {
     padding: 2px 5px;
     border-radius: 4px;
@@ -524,7 +509,6 @@
     background: var(--seg-thumb);
     box-shadow: var(--seg-edge);
   }
-  .tab svg { width: 13px; height: 13px; flex: none; }
   /* 面板很窄：标签必须单行，宁可省略也不能折行（折行会把分段控件撑成两排文字）。 */
   .tab > span:not(.tab-badge) {
     white-space: nowrap;
@@ -716,95 +700,10 @@
       0 0 0 .5px color-mix(in srgb, var(--blue) 18%, var(--line)),
       0 5px 16px rgba(20,22,30,.05);
   }
-  .speed-hero.active .speed-line strong {
-    color: var(--fg);
-  }
-  .speed-hero .speed-line {
-    min-height: 60px;
-    margin-top: 8px;
-  }
-  .speed-hero .speed-line strong {
-    display: inline-block;
-    font-size: var(--fs-display);
-    letter-spacing: -.065em;
-    transform-origin: left bottom;
-  }
-  .speed-hero.rate-bump .speed-line strong {
-    animation: rate-bump .3s cubic-bezier(.2,.9,.3,1.2);
-  }
-  @keyframes rate-bump {
-    0% { transform: translateY(0); }
-    42% { transform: translateY(-1px) scale(1.045); }
-    100% { transform: translateY(0); }
-  }
-  .speed-hero .speed-title {
-    max-width: 170px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    color: var(--fg-2);
-    background: color-mix(in srgb, var(--title-accent-soft) 54%, var(--card));
-    box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--title-accent) 12%, transparent);
-  }
-  .panel-speed-icon {
-    width: 23px;
-    height: 23px;
-    flex: none;
-    display: grid;
-    place-items: center;
-  }
-  .panel-speed-icon .title-rank-mark {
-    --title-rank-size: 23px;
-    padding: 1px;
-  }
-  .panel-speed-icon .title-rank-sigil {
-    width: 54%;
-    height: 54%;
-  }
-  .speed-caption {
-    min-width: 0;
-  }
   .speed-updated {
     color: var(--muted);
     font-size: var(--fs-2xs);
     font-variant-numeric: tabular-nums;
-  }
-  .speed-hero-foot {
-    display: flex;
-    align-items: end;
-    gap: 10px;
-    margin-top: 8px;
-  }
-  .speed-sparkline {
-    height: 24px;
-    flex: 1;
-    display: flex;
-    align-items: end;
-    gap: 3px;
-    min-width: 0;
-  }
-  .speed-sparkline i {
-    flex: 1;
-    min-width: 2px;
-    height: 22%;
-    border-radius: 99px 99px 2px 2px;
-    background: linear-gradient(to top, color-mix(in srgb, var(--blue) 8%, transparent), color-mix(in srgb, var(--blue) 50%, var(--line)));
-    opacity: .34;
-    transform-origin: bottom;
-    transition: height .32s cubic-bezier(.2,.8,.2,1), opacity .2s ease;
-  }
-  .speed-sparkline i.hot {
-    background: linear-gradient(to top, color-mix(in srgb, var(--title-accent) 12%, transparent), var(--title-accent));
-    opacity: .76;
-  }
-  .speed-hero:not(.active) .speed-sparkline i { opacity: .18; }
-  .speed-hero-meta {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 8px;
-    color: var(--muted);
-    font-size: var(--fs-xs);
-    white-space: nowrap;
   }
   .speed-hero-meta b { color: var(--fg-2); font-weight: 600; }
   .agent-directory {
@@ -1121,23 +1020,24 @@
   }
   .pet-overline {
     color: var(--muted);
-    font-size: var(--fs-3xs);
-    font-weight: 700;
-    letter-spacing: .12em;
+    font-size: var(--fs-2xs);
+    font-weight: 600;
+    letter-spacing: .06em;
   }
   .pet-hud h2 { margin: 2px 0 0; font-size: var(--fs-metric); line-height: 1.05; letter-spacing: -.03em; }
   .pet-hud p { margin: 3px 0 0; color: var(--muted); font-size: var(--fs-xs); }
   .pet-level-pill {
-    min-width: 47px;
+    min-width: 56px;
     padding: 6px 8px;
-    border-radius: 9px;
+    border-radius: var(--radius-inner, 10px);
     color: var(--accent);
     background: var(--accent-soft);
     font-size: var(--fs-xs);
     font-weight: 600;
     text-align: center;
+    white-space: nowrap;
   }
-  .pet-level-pill small { display: block; margin-top: 2px; color: var(--muted); font-size: var(--fs-3xs); font-weight: 500; }
+  .pet-level-pill small { display: block; margin-top: 2px; color: var(--muted); font-size: var(--fs-3xs); font-weight: 500; white-space: nowrap; }
   .pet-stage {
     position: relative;
     min-height: 0;
@@ -1421,25 +1321,29 @@
     40% { transform: translate(var(--pet-dx, 0px), var(--pet-dy, 0px)) translateY(-14px) scale(.94,1.06) rotate(-4deg); }
     100% { transform: translate(var(--pet-dx, 0px), var(--pet-dy, 0px)) scale(1); }
   }
-  /* 美漫风说话气泡：白底粗描边 + 轻微倾斜 + 双层尾巴指向宠物。
-     宠物会自动说话，气泡要足够显眼（旧版只是左上角一行小字）。 */
+  /* 说话气泡：与面板同一套玻璃质感，细边 + 轻投影，尾巴指向宠物。 */
   .pet-bubble {
     position: absolute;
     z-index: 6;
     left: 14px;
     top: 14px;
     max-width: 216px;
-    padding: 9px 12px;
-    border: 2px solid #17191e;
-    border-radius: 12px;
-    color: #17191e;
-    background: #fffdf3;
-    box-shadow: 3px 3px 0 #17191e, 0 8px 18px rgba(0,0,0,.16);
-    font-size: var(--fs-md);
-    font-weight: 700;
+    padding: 8px 11px;
+    border: 0;
+    border-radius: var(--radius-card, 12px);
+    color: var(--fg);
+    background: var(--glass-card-strong);
+    box-shadow:
+      inset 0 .5px 0 rgba(255,255,255,.7),
+      inset 0 0 0 .5px color-mix(in srgb, var(--fg) 10%, transparent),
+      0 8px 20px rgba(15,23,42,.12);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    font-size: var(--fs-sm);
+    font-weight: 600;
     line-height: 1.35;
-    letter-spacing: .01em;
-    transform: rotate(-1.6deg);
+    letter-spacing: 0;
+    transform: none;
     transform-origin: 0 100%;
     pointer-events: none;
   }
@@ -1455,20 +1359,20 @@
     bottom: -14px;
     border-left: 10px solid transparent;
     border-right: 5px solid transparent;
-    border-top: 14px solid #17191e;
+    border-top: 14px solid color-mix(in srgb, var(--fg) 10%, transparent);
   }
   .pet-bubble::before {
     bottom: -10px;
     left: 32px;
     border-left: 7px solid transparent;
     border-right: 4px solid transparent;
-    border-top: 10px solid #fffdf3;
+    border-top: 10px solid var(--glass-card-strong);
   }
   .pet-bubble.pop { animation: pet-bubble-speak .34s cubic-bezier(.18,1.5,.4,1) both; }
   @keyframes pet-bubble-speak {
-    0% { transform: rotate(-1.6deg) scale(.55); opacity: 0; }
-    62% { transform: rotate(-1.6deg) scale(1.06); opacity: 1; }
-    100% { transform: rotate(-1.6deg) scale(1); opacity: 1; }
+    0% { transform: scale(.55); opacity: 0; }
+    62% { transform: scale(1.06); opacity: 1; }
+    100% { transform: scale(1); opacity: 1; }
   }
   @media (prefers-reduced-motion: reduce) {
     .pet-bubble.pop { animation: none; }
@@ -1774,7 +1678,7 @@
     height: 100%;
     min-width: 3px;
     border-radius: inherit;
-    background: linear-gradient(90deg, var(--blue), var(--pet-accent));
+    background: linear-gradient(90deg, var(--blue), var(--pet-accent, var(--accent)));
     transition: width .35s ease;
   }
   .pet-stats {
@@ -1819,13 +1723,15 @@
   }
   .pet-unlock {
     min-width: 0;
+    min-height: 24px;
     flex: 1;
-    padding: 5px 2px;
+    padding: 4px 2px;
     border: 0;
-    border-radius: 6px;
-    color: var(--faint);
+    border-radius: var(--radius-btn, 6px);
+    color: var(--muted);
     background: var(--card-2);
-    font-size: var(--fs-3xs);
+    font-size: var(--fs-2xs);
+    font-weight: 600;
     white-space: nowrap;
     transition: background .15s ease, color .15s ease, transform .15s ease;
   }
@@ -1845,12 +1751,6 @@
     white-space: nowrap;
     border: 0;
   }
-  .speed-hero-meta {
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 2px;
-  }
-  .speed-hero-meta span { white-space: nowrap; }
   .source-copy, .session-copy { min-width: 0; }
   .source-sub {
     margin-top: 2px;
@@ -1921,9 +1821,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .speed-hero.rate-bump .speed-line strong,
     .speed-hero.active::after,
-    .speed-sparkline i,
     .pet-avatar .pokemon-stage-image,
     .pet-avatar.evolving .pokemon-sprites,
     .pet-avatar.reverting .pokemon-sprites,
@@ -1963,6 +1861,7 @@
 </style>
 <link rel="stylesheet" href="assets/liquid-ui.css">
 <link rel="stylesheet" href="assets/perf-mode.css">
+<link rel="stylesheet" href="assets/panel-redesign.css">
 </head>
 <body>
   <div class="panel">
@@ -1976,7 +1875,10 @@
                   stroke="#FFD06B" stroke-width="6.2" stroke-linecap="round"/>
           </svg>
         </span>
-        <span class="brand-name">Quota Keepalive</span>
+        <span class="brand-copy">
+          <span class="brand-name">Quota Keepalive</span>
+          <span class="brand-sub">本机 · 实时遥测</span>
+        </span>
       </div>
       <span class="spacer"></span>
       <button class="icon" id="refresh" title="刷新" aria-label="刷新">
@@ -2010,39 +1912,18 @@
       <button class="tab active" id="tab-checkin" type="button" role="tab"
               aria-selected="true" aria-controls="page-checkin" tabindex="0"
               data-panel-tab="checkin">
-        <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <path d="M3 8.4 6.2 11.6 13 4.8" stroke="currentColor" stroke-width="1.55"
-                stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
         <span>签到</span>
         <span class="tab-badge" id="checkin-badge" hidden>0</span>
       </button>
       <button class="tab" id="tab-speed" type="button" role="tab"
               aria-selected="false" aria-controls="page-speed" tabindex="-1"
               data-panel-tab="speed">
-        <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <path d="M2.2 11.7a6 6 0 1 1 11.6 0" stroke="currentColor" stroke-width="1.35"
-                stroke-linecap="round"/>
-          <path d="m8 9 3.1-3.1" stroke="currentColor" stroke-width="1.55"
-                stroke-linecap="round"/>
-          <circle cx="8" cy="9" r="1.15" fill="currentColor"/>
-        </svg>
         <span>速度</span>
         <span class="tab-badge" id="speed-badge" hidden>0</span>
       </button>
       <button class="tab" id="tab-pet" type="button" role="tab"
               aria-selected="false" aria-controls="page-pet" tabindex="-1"
               data-panel-tab="pet">
-        <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <path d="M5.2 3.2 3.7 1.7 3 5.6M10.8 3.2l1.5-1.5.7 3.9"
-                stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/>
-          <path d="M3.3 8.1c0-2.4 2.1-4.2 4.7-4.2s4.7 1.8 4.7 4.2"
-                stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
-          <path d="M4.1 10.2c.9 2 2.2 3 3.9 3s3-1 3.9-3"
-                stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
-          <circle cx="6.2" cy="8.4" r=".7" fill="currentColor"/>
-          <circle cx="9.8" cy="8.4" r=".7" fill="currentColor"/>
-        </svg>
         <span>逗宠物</span>
       </button>
     </div>
@@ -2072,7 +1953,8 @@
         </div>
 
         <div class="section-label">
-          <span>签到</span>
+          <span class="section-name">签到</span>
+          <span class="section-count" id="checkin-count">0</span>
           <span class="spacer"></span>
           <button class="privacy-toggle" id="account-privacy" type="button"
                   aria-pressed="false" aria-label="隐藏账号（马赛克）" title="隐藏账号（马赛克）">
@@ -2092,7 +1974,9 @@
           </button>
           <button class="collapse-all" id="checkin-collapse-all" type="button"
                   aria-pressed="false">全部收起</button>
-          <span class="muted" id="checkin-updated">等待刷新</span>
+          <!-- 额度口径只保留一个总开关，放在最右侧（对齐 magpie 的「剩余」角标）。 -->
+          <button class="quota-mode-toggle" id="quota-mode" type="button"
+                  aria-pressed="false" title="切换额度口径">剩余</button>
         </div>
         <div class="list" id="targets"></div>
         <div class="message" id="message" hidden role="status" aria-live="polite"></div>
@@ -2116,21 +2000,68 @@
               <span id="panel-speed-title">待机</span>
             </span>
           </div>
-          <div class="speed-hero-foot">
-            <div class="speed-sparkline" id="panel-speed-sparkline" aria-hidden="true"></div>
-            <div class="speed-hero-meta">
-              <span><b id="panel-speed-agents">0</b> 个 Agent 活跃</span>
-              <span>今日 <b id="panel-speed-today">0</b></span>
-            </div>
+          <div class="speed-hero-meta">
+            <span><b id="panel-speed-agents">0</b> 个 Agent 活跃</span>
+            <span>今日 <b id="panel-speed-today">0</b></span>
+            <span class="panel-peak-chip">今日峰值 <b id="panel-peak-speed">0</b> tok/s</span>
           </div>
+        </section>
+
+        <div class="panel-live-metrics" aria-label="今日 Token 遥测">
+          <div class="panel-live-metric">
+            <span>今日输出</span>
+            <b id="panel-today-output">0</b>
+          </div>
+          <div class="panel-live-metric">
+            <span>今日输入</span>
+            <b id="panel-today-input">0</b>
+          </div>
+          <div class="panel-live-metric accent">
+            <span>请求</span>
+            <b id="panel-today-requests">0</b>
+          </div>
+          <div class="panel-live-metric good">
+            <span>平均速度</span>
+            <b id="panel-today-average">0</b>
+          </div>
+        </div>
+
+        <section class="speed-activity" aria-label="实时活动">
+          <div class="speed-section-head">
+            <span>ACTIVITY</span>
+            <span id="panel-speed-activity-meta">最近 48 次采样</span>
+          </div>
+          <div class="speed-heatmap" id="panel-speed-heatmap" role="img"
+               aria-label="最近 96 次输出采样热力图"></div>
+          <div class="speed-heatmap-legend" aria-hidden="true">
+            <span>少</span><i></i><i></i><i></i><i></i><i></i><span>多</span>
+          </div>
+          <div class="panel-source-mix" aria-label="来源速度分布">
+            <span>来源</span>
+            <div class="panel-source-mix-track" id="panel-source-mix-track"></div>
+            <span class="panel-source-mix-label" id="panel-source-mix-label">暂无数据</span>
+          </div>
+        </section>
+
+        <section class="speed-trend" aria-label="最近 48 次采样速率曲线">
+          <div class="speed-section-head">
+            <span>TREND</span>
+            <span>最近 48 次采样 · tok/s <b>峰值虚线</b></span>
+          </div>
+          <canvas class="speed-sparkline" id="panel-speed-sparkline" role="img"
+                  aria-label="最近 48 次采样速率曲线"></canvas>
         </section>
 
         <div class="agent-directory">
           <div class="speed-section-title">
-            <span>Agents</span>
+            <span>AGENTS</span>
             <span id="panel-source-count">0 个 Agent</span>
             <span class="spacer"></span>
             <span id="panel-session-count">0 个最近会话</span>
+            <span class="panel-source-filter" id="panel-source-filter" role="group" aria-label="来源筛选">
+              <button type="button" data-source-filter="all" aria-pressed="true">全部</button>
+              <button type="button" data-source-filter="live" aria-pressed="false">生成中</button>
+            </span>
           </div>
           <div class="agent-list" id="panel-sources"></div>
         </div>
@@ -2210,9 +2141,24 @@
 
     <div class="foot">
       <span class="count" id="count"></span>
+      <span class="foot-meta" id="checkin-updated">等待刷新</span>
       <span class="spacer"></span>
-      <button class="text" id="open-main">打开主窗口</button>
-      <button class="text quiet" id="quit" title="退出 Quota Keepalive">退出</button>
+      <button class="text" id="open-main">
+        <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M6.2 3.2H3.8A1.3 1.3 0 0 0 2.5 4.5v7.7a1.3 1.3 0 0 0 1.3 1.3h7.7a1.3 1.3 0 0 0 1.3-1.3V9.8"
+                stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+          <path d="M9.2 2.5h4.3v4.3M13.2 2.8 7.6 8.4" stroke="currentColor"
+                stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>打开主窗口</span>
+      </button>
+      <button class="text quiet" id="quit" title="退出 Quota Keepalive">
+        <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M8 2.2v5.1M12.7 4.1a5.5 5.5 0 1 1-9.4 0" stroke="currentColor"
+                stroke-width="1.3" stroke-linecap="round"/>
+        </svg>
+        <span>退出</span>
+      </button>
     </div>
 
   </div>
