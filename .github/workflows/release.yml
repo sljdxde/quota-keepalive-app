@@ -56,7 +56,8 @@ jobs:
 
   macos:
     name: Build macOS (arm64 + amd64)
-    runs-on: macos-latest
+    # 与 macos.yml 保持一致；latest 队列在发布时更容易长时间排队。
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4

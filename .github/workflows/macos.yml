@@ -30,7 +30,9 @@ permissions:
 jobs:
   test:
     name: Unit tests (macOS)
-    runs-on: macos-latest
+    # 固定镜像而不是 macos-latest：latest 会跟随 GitHub 迁移到 macOS 26，
+    # 且 arm64 latest 队列经常长时间分配不到机器。
+    runs-on: macos-15
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
