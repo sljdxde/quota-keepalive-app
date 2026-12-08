@@ -26,7 +26,9 @@ if [[ ! "$VERSION" =~ ^[0-9A-Za-z._+-]+$ ]]; then
   echo "invalid version: $VERSION" >&2
   exit 2
 fi
-BASE_URL="${QKA_RELEASE_BASE_URL:-https://github.com/sljdxde/quota-keepalive-app/releases/latest/download}"
+# 默认按版本固定资产地址。若用 latest/download，下一版发布后旧 feed 里的
+# 下载链接会全部 404；版本固定地址则永久有效，镜像也能长期缓存。
+BASE_URL="${QKA_RELEASE_BASE_URL:-https://github.com/sljdxde/quota-keepalive-app/releases/download/v${VERSION}}"
 REQUIRE_PLATFORMS="${QKA_REQUIRE_PLATFORMS:-darwin/arm64,darwin/amd64,windows/amd64,windows/arm64}"
 
 if [[ ! -d "$DIST" ]]; then

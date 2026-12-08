@@ -137,3 +137,10 @@ bench:
 
 fmt:
 	gofmt -w .
+
+# 清掉 dist 下可重建的 .app 副本（含手工备份）。体积统计工具会把所有 .app
+# 都算成同一个应用，手工 cp 几份备份就会让「安装占用」虚高好几倍。
+# 只删 .app，不碰 dmg / exe / build 产物。
+clean-apps:
+	@find dist/app dist/app-backups -maxdepth 1 -name "*.app" -exec rm -rf {} + 2>/dev/null || true
+	@echo "已清理 dist 下的 .app 副本"
