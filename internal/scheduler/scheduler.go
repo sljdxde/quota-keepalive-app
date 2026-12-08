@@ -28,8 +28,11 @@ type Spec struct {
 
 // Status is the native scheduler state shown by the settings UI.
 type Status struct {
-	Installed   bool   `json:"installed"`
-	NextRun     string `json:"next_run,omitempty"`
+	Installed bool   `json:"installed"`
+	NextRun   string `json:"next_run,omitempty"`
+	// LastError reports a loaded job the native scheduler cannot spawn
+	// (for example launchd's stale code-signing requirement after an update).
+	// The app reinstalls the job when this is non-empty.
 	LastError   string `json:"last_error,omitempty"`
 	PowerPolicy string `json:"power_policy,omitempty"`
 }

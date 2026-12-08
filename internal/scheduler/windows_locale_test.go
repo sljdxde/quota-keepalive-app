@@ -47,6 +47,28 @@ func TestStatusTreatsLocalizedMissingTaskAsNotInstalled(t *testing.T) {
 	}
 }
 
+// 任务存在但 XML 暂时读不到（权限、schtasks 抽风）时不能报「需要修复」，
+// 否则每次启动都会重装一遍任务。
+func TestStatusKeepsInstalledWhenTaskXMLIsUnavailable(t *testing.T) {
+	run := func(_ context.Context, name string, args ...string) ([]byte, error) {
+		if name != "schtasks" || len(args) < 2 || args[0] != "/Query" {
+			t.Fatalf("unexpected command: %s %v", name, args)
+		}
+		if len(args) > 3 && args[3] == "/XML" {
+			return []byte("Access is denied."), errors.New("exit status 1")
+		}
+		return []byte("TaskName Ready"), nil
+	}
+	s := newWindowsScheduler(run, nil)
+	status, err := s.Status(context.Background(), Spec{ConfigDir: `C:\Users\test\.qka`})
+	if err != nil {
+		t.Fatalf("读取任务定义失败不应让状态查询失败: %v", err)
+	}
+	if !status.Installed || status.LastError != "" {
+		t.Fatalf("读取失败时应保持已安装、不报修复: %+v", status)
+	}
+}
+
 func TestRemoveIgnoresLocalizedMissingTask(t *testing.T) {
 	run := func(_ context.Context, name string, args ...string) ([]byte, error) {
 		if name != "schtasks" || len(args) < 2 || args[0] != "/Delete" {

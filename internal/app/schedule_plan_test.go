@@ -2,16 +2,21 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
+	"qka/internal/installer"
 	"qka/internal/schedule"
 	"qka/internal/scheduler"
 )
 
 type fakePlanScheduler struct {
 	installed   bool
+	lastError   string
 	installs    int
 	lastSpec    scheduler.Spec
 	pruned      int
@@ -35,7 +40,7 @@ func (f *fakePlanScheduler) Remove(context.Context, scheduler.Spec) error {
 }
 
 func (f *fakePlanScheduler) Status(context.Context, scheduler.Spec) (scheduler.Status, error) {
-	return scheduler.Status{Installed: f.installed}, nil
+	return scheduler.Status{Installed: f.installed, LastError: f.lastError}, nil
 }
 
 func (f *fakePlanScheduler) PruneOrphans(context.Context, scheduler.Spec) (int, error) {
@@ -181,6 +186,29 @@ func TestEnsureSchedulePlanRepairsMissingInstall(t *testing.T) {
 	}
 }
 
+// 应用更新后 LaunchAgent 的签名校验失效：任务仍在，但每次 spawn 都失败。
+// 启动时必须重装，否则自动签到/活跃永远不会执行。
+func TestEnsureSchedulePlanReinstallsBrokenTask(t *testing.T) {
+	dir := t.TempDir()
+	cfg := schedule.Config{
+		Enabled: true, IntervalMinutes: 60, Action: schedule.ActionAll,
+		Timezone: schedule.TimezoneLocal,
+	}
+	if err := schedule.Save(dir, cfg); err != nil {
+		t.Fatal(err)
+	}
+	fake := &fakePlanScheduler{installed: true, lastError: "系统任务因应用更新后的签名校验失效而无法启动"}
+	if err := ensureSchedulePlan(context.Background(), planManager(t, dir, fake), dir); err != nil {
+		t.Fatal(err)
+	}
+	if fake.installs != 1 {
+		t.Fatalf("任务无法启动时应重装 1 次，实际 %d", fake.installs)
+	}
+	if fake.lastSpec.IntervalMinutes != 60 || fake.lastSpec.ConfigDir != dir {
+		t.Fatalf("重装应沿用现有计划，实际 %+v", fake.lastSpec)
+	}
+}
+
 // 已启用且任务在：不做任何系统写操作；清理失败的陈旧任务不影响启动。
 func TestEnsureSchedulePlanIdempotentAndPruneFailureIsSoft(t *testing.T) {
 	dir := t.TempDir()
@@ -211,5 +239,58 @@ func TestScheduleExists(t *testing.T) {
 	}
 	if !schedule.Exists(dir) {
 		t.Fatal("保存后应被识别为已配置")
+	}
+}
+
+// Windows 上从下载目录双击时，自动执行任务必须继续指向安装目录里的程序；
+// 否则下载文件一删，任务就静默失效。
+func TestScheduleExecutablePrefersInstallRecord(t *testing.T) {
+	dir := t.TempDir()
+	installed := filepath.Join(dir, "Programs", "Quota Keepalive", installer.ExeName)
+	if err := os.MkdirAll(filepath.Dir(installed), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(installed, []byte("exe"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(installer.Record{
+		Schema:     installer.SchemaVersion,
+		Version:    "0.2.17",
+		InstallDir: filepath.Dir(installed),
+		ExePath:    installed,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "install.json"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	old := appExecutable
+	appExecutable = func() (string, error) { return filepath.Join(dir, "Downloads", "QKA.exe"), nil }
+	t.Cleanup(func() { appExecutable = old })
+
+	got, err := scheduleExecutable(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != installed {
+		t.Fatalf("自动执行应指向安装目录，实际 %q want %q", got, installed)
+	}
+}
+
+func TestScheduleExecutableFallsBackToRunningCopy(t *testing.T) {
+	dir := t.TempDir()
+	running := filepath.Join(dir, "QKA.exe")
+	old := appExecutable
+	appExecutable = func() (string, error) { return running, nil }
+	t.Cleanup(func() { appExecutable = old })
+
+	got, err := scheduleExecutable(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != running {
+		t.Fatalf("没有安装记录时应使用当前程序，实际 %q want %q", got, running)
 	}
 }

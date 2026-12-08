@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"qka/internal/freetokens"
 	"qka/internal/gui"
 	"qka/internal/install"
+	"qka/internal/installer"
 	"qka/internal/logtail"
 	"qka/internal/openurl"
 	"qka/internal/providers"
@@ -74,7 +76,7 @@ func (a *App) ensureDefaultSchedule() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	exe, err := appExecutable()
+	exe, err := scheduleExecutable(a.cfg.ConfigDir)
 	if err != nil {
 		applog.Warnf("app", "自动执行：定位可执行文件失败：%v", err)
 		return
@@ -85,9 +87,22 @@ func (a *App) ensureDefaultSchedule() {
 	}
 }
 
+// scheduleExecutable picks the program the native auto-run task should launch.
+// On Windows a single-file build can be started from a download folder while an
+// installed copy lives elsewhere; pinning the task to the running copy made it
+// fail silently once that download was removed. The install record is the same
+// source the tray shortcut uses, so both stay on the installed QKA.exe.
+func scheduleExecutable(configDir string) (string, error) {
+	if record, ok := installer.Load(configDir); ok &&
+		strings.TrimSpace(record.ExePath) != "" {
+		return record.ExePath, nil
+	}
+	return appExecutable()
+}
+
 // ensureSchedulePlan 是 ensureDefaultSchedule 的可测核心：
 //   - 没有 schedule.json（首次启动）：安装默认计划（启用、120 分钟、all）；
-//   - 已有 schedule.json：保留用户选择，只在「启用但系统任务缺失」时重装；
+//   - 已有 schedule.json：保留用户选择，在「启用但系统任务缺失或无法启动」时重装；
 //   - 最后清理指向已删除程序/配置目录的陈旧系统任务。
 func ensureSchedulePlan(ctx context.Context, mgr *schedule.Manager, configDir string) error {
 	if mgr == nil {
@@ -103,11 +118,15 @@ func ensureSchedulePlan(ctx context.Context, mgr *schedule.Manager, configDir st
 			return err
 		}
 		switch {
-		case view.Enabled && !view.Installed:
+		case view.Enabled && (!view.Installed || view.LastError != ""):
 			if _, err := mgr.SetEnabled(ctx, true); err != nil {
 				return err
 			}
-			applog.Infof("app", "自动执行：系统任务缺失，已按现有计划重新安装")
+			if view.LastError != "" {
+				applog.Infof("app", "自动执行：系统任务无法启动，已按现有计划重新安装（%s）", view.LastError)
+			} else {
+				applog.Infof("app", "自动执行：系统任务缺失，已按现有计划重新安装")
+			}
 		case !view.Enabled && !view.Installed && cfg.Schema == 0 &&
 			view.LastRun == nil &&
 			view.IntervalMinutes == schedule.DefaultIntervalMinutes &&
@@ -165,7 +184,7 @@ func (a *App) guiDeps() gui.Deps {
 		settings: st,
 		audit:    []gui.AuditLine{},
 	}
-	exe, _ := appExecutable()
+	exe, _ := scheduleExecutable(a.cfg.ConfigDir)
 	scheduleManager := schedule.NewManager(a.cfg.ConfigDir, exe, scheduler.New(), a.now)
 	tokenSpeed := tokenspeed.New(tokenspeed.DefaultConfig())
 	freeTokensService := freetokens.NewService()

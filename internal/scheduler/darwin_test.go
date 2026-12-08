@@ -66,6 +66,115 @@ func TestDarwinInstallRemoveWithFakeLaunchctl(t *testing.T) {
 	}
 }
 
+func TestDarwinStatusReportsBrokenLaunchAgentAfterUpdate(t *testing.T) {
+	home := t.TempDir()
+	spec := Spec{
+		Executable:      "/Applications/QKA.app/Contents/MacOS/qka",
+		ConfigDir:       "/tmp/qka-config",
+		IntervalMinutes: 60,
+		Enabled:         true,
+	}
+	s := newDarwinScheduler(home, "501", func(
+		context.Context, string, ...string,
+	) ([]byte, error) {
+		return []byte(`
+		state = not running
+		runs = 197
+		last exit code = 78: EX_CONFIG
+		job state = spawn failed
+		properties = runatload | abandon process group | inferred program | needs LWCR update | managed LWCR | has LWCR
+		`), nil
+	})
+	path := s.plistPath(spec)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("plist"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	status, err := s.Status(context.Background(), spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !status.Installed {
+		t.Fatal("plist 和任务仍在时 Installed 应为 true")
+	}
+	if !strings.Contains(status.LastError, "无法启动") {
+		t.Fatalf("应用更新后 spawn failed 应暴露 LastError，实际 %+v", status)
+	}
+}
+
+func TestDarwinStatusHealthyLaunchAgentHasNoError(t *testing.T) {
+	home := t.TempDir()
+	spec := Spec{
+		Executable:      "/Applications/QKA.app/Contents/MacOS/qka",
+		ConfigDir:       "/tmp/qka-config",
+		IntervalMinutes: 60,
+		Enabled:         true,
+	}
+	s := newDarwinScheduler(home, "501", func(
+		context.Context, string, ...string,
+	) ([]byte, error) {
+		return []byte(`
+		state = not running
+		runs = 12
+		last exit code = 0
+		job state = exited
+		properties = runatload | abandon process group | inferred program | managed LWCR | has LWCR
+		`), nil
+	})
+	path := s.plistPath(spec)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("plist"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	status, err := s.Status(context.Background(), spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !status.Installed || status.LastError != "" {
+		t.Fatalf("健康任务不应报错，实际 %+v", status)
+	}
+}
+
+func TestDarwinStatusDoesNotReinstallWhileJobIsRunning(t *testing.T) {
+	home := t.TempDir()
+	spec := Spec{
+		Executable:      "/Applications/QKA.app/Contents/MacOS/qka",
+		ConfigDir:       "/tmp/qka-config",
+		IntervalMinutes: 60,
+		Enabled:         true,
+	}
+	s := newDarwinScheduler(home, "501", func(
+		context.Context, string, ...string,
+	) ([]byte, error) {
+		return []byte(`
+		state = running
+		job state = running
+		properties = runatload | abandon process group | inferred program | needs LWCR update | managed LWCR | has LWCR
+		`), nil
+	})
+	path := s.plistPath(spec)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("plist"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	status, err := s.Status(context.Background(), spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status.LastError != "" {
+		t.Fatalf("任务运行中不应触发重装，实际 %+v", status)
+	}
+}
+
 func TestDarwinDifferentConfigDirsDoNotOverwrite(t *testing.T) {
 	home := t.TempDir()
 	s := newDarwinScheduler(home, "501", func(context.Context, string, ...string) ([]byte, error) {

@@ -103,21 +103,35 @@ func (s *windowsScheduler) Remove(ctx context.Context, spec Spec) error {
 }
 
 func (s *windowsScheduler) Status(ctx context.Context, spec Spec) (Status, error) {
+	installed := Status{
+		Installed:   true,
+		PowerPolicy: "当前用户登录时运行；允许电池供电并支持睡眠唤醒后补跑",
+	}
 	out, err := s.run(ctx, "schtasks", "/Query", "/TN", WindowsTaskName(spec.ConfigDir))
 	if err != nil {
 		if !taskMissing(out) {
 			return Status{}, fmt.Errorf("scheduler: schtasks query: %w (%s)",
 				err, strings.TrimSpace(decodeTaskOutput(out)))
 		}
-		return Status{
-			Installed:   false,
-			PowerPolicy: "当前用户登录时运行；允许电池供电并支持睡眠唤醒后补跑",
-		}, nil
+		return Status{PowerPolicy: installed.PowerPolicy}, nil
 	}
-	return Status{
-		Installed:   true,
-		PowerPolicy: "当前用户登录时运行；允许电池供电并支持睡眠唤醒后补跑",
-	}, nil
+	xmlOut, xmlErr := s.run(ctx, "schtasks", "/Query", "/TN", WindowsTaskName(spec.ConfigDir), "/XML")
+	if xmlErr != nil {
+		// 读不到任务定义时保持旧行为：任务存在就算已安装。把一次临时的
+		// schtasks 读取失败当成「坏了」会让每次启动都重装一遍任务。
+		return installed, nil
+	}
+	task, parseErr := parseWindowsTaskXML(xmlOut)
+	if parseErr != nil {
+		return installed, nil
+	}
+	installed.LastError = windowsTaskProblem(task, pathExists)
+	return installed, nil
+}
+
+var pathExists = func(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }
 
 func taskMissing(output []byte) bool {
@@ -264,20 +278,4 @@ func (s *windowsScheduler) taskCommand(ctx context.Context, name string) (string
 		return "", err
 	}
 	return strings.Trim(strings.TrimSpace(task.Actions.Exec.Command), `"`), nil
-}
-
-// decodeScheduledTaskXML 把 schtasks 的 UTF-16LE（BOM）或 UTF-8 BOM 输出转成
-// 无 BOM 的 UTF-8；其它编码原样返回，交给 xml.Unmarshal 失败后保守跳过。
-func decodeScheduledTaskXML(data []byte) []byte {
-	if len(data) >= 2 && data[0] == 0xFF && data[1] == 0xFE {
-		units := make([]uint16, 0, (len(data)-2)/2)
-		for i := 2; i+1 < len(data); i += 2 {
-			units = append(units, binary.LittleEndian.Uint16(data[i:i+2]))
-		}
-		return []byte(string(utf16.Decode(units)))
-	}
-	if len(data) >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF {
-		return data[3:]
-	}
-	return data
 }

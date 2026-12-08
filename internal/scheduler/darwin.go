@@ -132,14 +132,19 @@ func (s *darwinScheduler) bootstrap(ctx context.Context, path string) error {
 }
 
 func (s *darwinScheduler) loaded(ctx context.Context, label string) (bool, error) {
+	_, loaded, err := s.job(ctx, label)
+	return loaded, err
+}
+
+func (s *darwinScheduler) job(ctx context.Context, label string) ([]byte, bool, error) {
 	out, err := s.run(ctx, "launchctl", "print", "gui/"+s.uid+"/"+label)
 	if err == nil {
-		return true, nil
+		return out, true, nil
 	}
 	if launchdMissing(out) {
-		return false, nil
+		return out, false, nil
 	}
-	return false, fmt.Errorf("scheduler: launchctl print: %w", err)
+	return out, false, fmt.Errorf("scheduler: launchctl print: %w", err)
 }
 
 func launchdMissing(output []byte) bool {
@@ -194,11 +199,31 @@ func (s *darwinScheduler) Status(ctx context.Context, spec Spec) (Status, error)
 	if err != nil {
 		return Status{}, err
 	}
-	loaded, err := s.loaded(ctx, LaunchdLabel(spec.ConfigDir))
+	out, loaded, err := s.job(ctx, LaunchdLabel(spec.ConfigDir))
 	if err != nil {
 		return Status{}, err
 	}
-	return Status{Installed: loaded, PowerPolicy: "当前用户登录后运行"}, nil
+	return Status{
+		Installed:   loaded,
+		LastError:   launchdSpawnFailure(out),
+		PowerPolicy: "当前用户登录后运行",
+	}, nil
+}
+
+// launchdSpawnFailure reports a loaded job that launchd cannot execute. After
+// an in-place app update, launchd keeps the old code-signing requirement
+// (LWCR); every spawn then fails with EX_CONFIG (78) until the job is
+// bootstrapped again. Status surfaces it so the app can reinstall the job.
+func launchdSpawnFailure(output []byte) string {
+	text := strings.ToLower(string(output))
+	if strings.Contains(text, "job state = running") {
+		return ""
+	}
+	if strings.Contains(text, "needs lwcr update") ||
+		strings.Contains(text, "job state = spawn failed") {
+		return "系统任务因应用更新后的签名校验失效而无法启动，请点「修复」重新安装"
+	}
+	return ""
 }
 
 // pruneLabelPattern 只匹配「自动执行」任务（com.qka.agent.<8 位 hash>），
