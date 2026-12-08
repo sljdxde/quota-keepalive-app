@@ -37,7 +37,7 @@
 **国内镜像下载**（GitHub 直连慢时用）：在 Release 资产地址前拼上镜像前缀即可，例如
 
 ```
-https://ghfast.top/https://github.com/sljdxde/quota-keepalive-app/releases/download/v0.2.19/QKA-0.2.19-windows-amd64.exe
+https://ghfast.top/https://github.com/sljdxde/quota-keepalive-app/releases/download/v0.2.20/QKA-0.2.20-windows-amd64.exe
 ```
 
 应用内也内置同一组镜像：设置页「国内镜像源」开关打开后，更新检查与安装包下载会自动在多个国内加速前缀之间切换（默认开启），版本与 SHA-256 仍按官方 feed 校验。发布 feed 的资产地址按版本固定到 `releases/download/v<version>/...`，新版本成为 latest 后旧 feed 的下载链接不会失效。

@@ -59,7 +59,7 @@ const (
 // 挂掉，运行时失败即自动跳过，官方源始终兜底。重排请跑 `make mirror-rank`
 // 或 `make check-mirrors WRITE=1`。
 //
-// 最近一次体检：2026-12-08，版本 0.2.19，feed + 4MB 分片探测。
+// 最近一次体检：2026-12-08，版本 0.2.20，feed + 4MB 分片探测。
 var domesticMirrors = []string{
 	"https://gh.noki.icu/",
 	"https://gh-proxy.org/",
