@@ -33,6 +33,8 @@ func TestFreeTokensPageShipped(t *testing.T) {
 		`Bound.FreeTokensGet(`,
 		`Bound.OpenURL(`,
 		`from "./assets/free-tokens.js"`,
+		`from "./assets/ft-select.js"`,
+		`enhanceFreeTokenSelects(document.getElementById("freetokens"))`,
 		`function renderFreeTokens(`,
 		`function loadFreeTokens(`,
 		`function freeTokenAvatar(`,
@@ -117,4 +119,61 @@ func TestFreeTokensPageShipped(t *testing.T) {
 			t.Fatalf("伙伴素材为空: %s", asset)
 		}
 	}
+}
+
+func TestFreeTokensSelectUsesCustomMenu(t *testing.T) {
+	pageData, err := frontendFS.ReadFile("frontend/main.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := string(pageData)
+	requireStrings(t, page, "免费额度下拉结构",
+		`<div class="ft-sort">`,
+		`<div class="ft-sort ft-sort-compact">`,
+		`id="freetokens-sort" aria-label="排序免费额度"`,
+		`id="ft-badge-filter" aria-label="徽章筛选"`,
+	)
+	for _, forbidden := range []string{
+		`<label class="ft-sort">`,
+		`<label class="ft-sort ft-sort-compact">`,
+	} {
+		if strings.Contains(page, forbidden) {
+			t.Errorf("下拉选择不应再用 label 包原生 select：%q", forbidden)
+		}
+	}
+
+	scriptData, err := frontendFS.ReadFile("frontend/assets/ft-select.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireStrings(t, string(scriptData), "自定义下拉组件",
+		`export function nextEnabledIndex(`,
+		`export function firstEnabledIndex(`,
+		`export function lastEnabledIndex(`,
+		`export function selectAccessibleLabel(`,
+		`export function menuPlacement(`,
+		`export function enhanceSelect(`,
+		`export function enhanceFreeTokenSelects(`,
+		`role", "combobox"`,
+		`role", "listbox"`,
+		`aria-activedescendant`,
+		`classList.toggle("is-above"`,
+		`ArrowDown`,
+		`Escape`,
+		`select.dispatchEvent(new Event("change"`,
+	)
+
+	cssData, err := frontendFS.ReadFile("frontend/assets/free-quota.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireStrings(t, string(cssData), "自定义下拉样式",
+		`.ft-select-trigger {`,
+		`.ft-select-menu {`,
+		`.ft-select-option.is-selected`,
+		`.ft-sort.is-open .ft-sort-chevron`,
+		`.ft-sort.is-above .ft-select-menu`,
+		`.ft-select-trigger, .ft-select-option { min-height: 44px; }`,
+		`#freetokens .ft-select-native`,
+	)
 }

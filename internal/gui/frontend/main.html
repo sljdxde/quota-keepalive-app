@@ -3234,17 +3234,17 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
               <input class="input ft-search" id="freetokens-search" type="search" placeholder="搜索厂商、标题或标签" autocomplete="off" spellcheck="false">
             </div>
-            <label class="ft-sort">
+            <div class="ft-sort">
               <span class="sr-only">排序免费额度</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 7h11M8 12h8M8 17h5M4 6v12m0 0-2-2m2 2 2-2"/></svg>
-              <select class="input ft-select" id="freetokens-sort">
+              <select class="input ft-select" id="freetokens-sort" aria-label="排序免费额度">
                 <option value="default">推荐排序</option>
                 <option value="value">额度从高到低</option>
                 <option value="end">临近截止</option>
                 <option value="name">厂商名称</option>
               </select>
               <svg class="ft-sort-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg>
-            </label>
+            </div>
           </search>
           <div class="ft-list-caption" id="ft-list-top" tabindex="-1">
             <p class="ft-result" id="freetokens-count" role="status"></p>
@@ -3265,16 +3265,16 @@
           <div class="ft-section-head">
             <h2>领取徽章册</h2>
             <div class="ft-toolbar">
-              <label class="ft-sort ft-sort-compact">
+              <div class="ft-sort ft-sort-compact">
                 <span class="sr-only">徽章筛选</span>
-                <select class="input ft-select" id="ft-badge-filter">
+                <select class="input ft-select" id="ft-badge-filter" aria-label="徽章筛选">
                   <option value="all">全部徽章</option>
                   <option value="earned">已点亮</option>
                   <option value="locked">未点亮</option>
                   <option value="archived">历史记录</option>
                 </select>
                 <svg class="ft-sort-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg>
-              </label>
+              </div>
               <div class="ft-find ft-find-compact">
                 <label class="sr-only" for="ft-badge-search">搜索领取徽章</label>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -3748,6 +3748,7 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
     TIERS, availableEstimate, findDealProvider,
     formatYuan, kindLabel, quotaAction, quotaDeadline, quotaPage, tierLabel, validityText,
   } from "./assets/free-tokens.js";
+  import { enhanceFreeTokenSelects } from "./assets/ft-select.js";
   import {
     collectionMarkup, badgeMarkup, badgeDetail, gymDetail, petDetail,
     boardMarkup, boardMethod, leaderboardMarkup, amountText, gymRulebook, quotaDate,
@@ -9488,6 +9489,7 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
   document.getElementById("schedule-action").addEventListener("change", saveScheduleConfig);
   document.getElementById("schedule-toggle").addEventListener("click", toggleScheduleEnabled);
 
+  enhanceFreeTokenSelects(document.getElementById("freetokens"));
   renderApps();
   renderSchedule();
   renderAccounts();
