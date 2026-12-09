@@ -30,7 +30,7 @@ endif
 .PHONY: build-darwin-arm64 build-darwin-amd64 build-linux build-windows \
 	build-windows-cli release-windows release-macos-arm64 release-macos-amd64 \
 	release-macos release-feed release-all release test vet fmt bench clean-apps \
-	check-mirrors mirror-rank
+	check-mirrors mirror-rank verify-release-notes
 
 build-darwin-arm64:
 	CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -trimpath \
@@ -79,6 +79,9 @@ release-feed:
 	@VERSION="$(VERSION)" DIST="$(abspath $(DIST))" \
 		scripts/build-release-feed.sh
 
+verify-release-notes:
+	@VERSION="$(VERSION)" scripts/build-release-notes.sh --check "$(VERSION)"
+
 # macOS 发布使用可安装 DMG，不再把裸二进制当作更新制品。
 release-macos-arm64:
 	@VERSION="$(VERSION)" ARCH=arm64 scripts/build-dmg.sh
@@ -91,7 +94,7 @@ release-macos: release-macos-arm64 release-macos-amd64
 # 完整发布必须同时具备 macOS 双架构与 Windows 双架构制品。
 # 顺序很重要：先按实测重排镜像列表（顺序会被编译进二进制），再打包，
 # 最后汇总 feed；否则发出去的包还带着上一次的旧排序。
-release-all: mirror-rank release-macos release-windows release-feed
+release-all: verify-release-notes mirror-rank release-macos release-windows release-feed
 
 release: release-macos
 

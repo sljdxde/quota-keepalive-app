@@ -17,8 +17,34 @@ permissions:
   contents: write
 
 jobs:
+  release-notes:
+    name: Validate release notes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate version and release note
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          file_version="$(head -n1 VERSION | tr -d '\r' | tr -d '[:space:]')"
+          [[ "$file_version" == "$version" ]] || {
+            echo "VERSION=$file_version 与标签 $GITHUB_REF_NAME 不一致" >&2
+            exit 1
+          }
+          scripts/build-release-notes.sh --check "$version"
+
+      - name: Test release note tooling
+        shell: bash
+        run: scripts/build-release-notes_test.sh
+
   windows:
     name: Build Windows (amd64 + arm64)
+    needs: [release-notes]
     runs-on: windows-latest
     timeout-minutes: 45
     env:
@@ -56,11 +82,14 @@ jobs:
 
   macos:
     name: Build macOS (arm64 + amd64)
+    needs: [release-notes]
     # 与 macos.yml 保持一致；latest 队列在发布时更容易长时间排队。
     runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-go@v5
         with:
@@ -110,6 +139,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-go@v5
         with:
@@ -130,6 +161,13 @@ jobs:
           set -euo pipefail
           VERSION="${GITHUB_REF_NAME#v}" DIST="$PWD/dist"             QKA_REQUIRE_PLATFORMS=windows/amd64,windows/arm64             scripts/build-release-feed.sh
 
+      - name: Build Windows-stage release notes
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          scripts/build-release-notes.sh \
+            "$VERSION" "$PWD/dist" "$PWD/dist/RELEASE_NOTES.md"
+
       - name: Create GitHub Release (windows)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -144,8 +182,12 @@ jobs:
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" --clobber "${files[@]}"
           else
-            gh release create "$GITHUB_REF_NAME"               --title "Quota Keepalive ${GITHUB_REF_NAME#v}"               --generate-notes               "${files[@]}"
+            gh release create "$GITHUB_REF_NAME" \
+              --title "Quota Keepalive ${GITHUB_REF_NAME#v}" \
+              --notes-file dist/RELEASE_NOTES.md \
+              "${files[@]}"
           fi
+          gh release edit "$GITHUB_REF_NAME" --notes-file dist/RELEASE_NOTES.md
 
   # macOS 修好构建后重跑本 workflow：这个 job 补传 DMG 并把 feed.json 升级为
   # 全平台（darwin/arm64 + darwin/amd64 + windows/amd64 + windows/arm64）。
@@ -155,11 +197,13 @@ jobs:
     # 下载 windows-dist。只 needs [macos] 时，mac 构建通常比 Windows 快几十秒，
     # 此刻 windows-dist 还没上传，download-artifact 直接报
     # "Artifact not found for name: windows-dist"（2026-11-11 v0.1.76 实测）。
-    needs: [macos, windows]
+    needs: [macos, publish-windows]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-go@v5
         with:
@@ -196,5 +240,18 @@ jobs:
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" --clobber               "${dmgs[@]}" dist/feed.json dist/SHA256SUMS
           else
-            gh release create "$GITHUB_REF_NAME"               --title "Quota Keepalive ${GITHUB_REF_NAME#v}"               --generate-notes               "${dmgs[@]}" dist/feed.json dist/SHA256SUMS
+            gh release create "$GITHUB_REF_NAME" \
+              --title "Quota Keepalive ${GITHUB_REF_NAME#v}" \
+              --notes-file release-notes/v${GITHUB_REF_NAME#v}.md \
+              "${dmgs[@]}" dist/feed.json dist/SHA256SUMS
           fi
+
+      - name: Publish complete release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          scripts/build-release-notes.sh \
+            "$version" "$PWD/dist" "$PWD/dist/RELEASE_NOTES.md"
+          gh release edit "$GITHUB_REF_NAME" --notes-file dist/RELEASE_NOTES.md

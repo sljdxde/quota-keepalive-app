@@ -137,7 +137,9 @@ make bench                  # 性能基线（快照指纹、stat 快路径、零
 
 ## 发布
 
-打 `v*` tag 后由 CI 自动发布：`.github/workflows/windows.yml` 做 Windows 全量编译 + CLI 冒烟，`.github/workflows/release.yml` 打包 Windows 单文件 exe（amd64/arm64）与 macOS DMG（arm64/amd64），生成 feed.json 与 SHA256SUMS，并自动创建 GitHub Release。
+每次发布必须先在 `release-notes/v<version>.md` 编写完整 Release Note，内容使用 `release-notes/TEMPLATE.md`。发布门禁会检查版本文件、标题、更新摘要、主要变更、修复、兼容性与升级提示、验证结果、已知限制，并拒绝 `TODO/TBD/待补充` 等占位内容。
+
+打 `v*` tag 后由 CI 自动发布：`.github/workflows/windows.yml` 做 Windows 全量编译 + CLI 冒烟，`.github/workflows/release.yml` 打包 Windows 单文件 exe（amd64/arm64）与 macOS DMG（arm64/amd64），生成 feed.json 与 SHA256SUMS，并自动创建 GitHub Release。最终发布说明还会追加各平台安装包链接、文件大小、SHA256、校验文件、版本对比和完整提交列表。
 
 ## 已知限制
 
