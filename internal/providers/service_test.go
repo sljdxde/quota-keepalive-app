@@ -685,6 +685,55 @@ func TestRunCheckinAndRefresh(t *testing.T) {
 	}
 }
 
+func TestRunCheckinTransportFailureOutcomeStaysRetryable(t *testing.T) {
+	f := newFixture(t)
+	f.runtime.checkin = providerruntime.Checkin{
+		Outcome: "failed",
+		Message: "getaddrinfo ENOTFOUND fixture.example",
+	}
+	if err := f.service.Run(context.Background(), "fixture", "a1", "checkin"); err != nil {
+		t.Fatal(err)
+	}
+	state, err := f.service.engine.CurrentState(context.Background(),
+		engine.Key{Target: "fixture", AccountID: "a1", Operation: engine.Checkin})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state != engine.FailedRetryable {
+		t.Fatalf("DNS transport failure should be retryable, got %s", state)
+	}
+}
+
+func TestRunCheckinRecoversLegacyTransportFinal(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	day := engine.BeijingDay(f.service.now())
+	if _, err := f.store.DB().ExecContext(ctx, `
+INSERT INTO daily_ops
+  (target, account_id, operation, day_key, state, message, updated_at)
+VALUES ('fixture', 'a1', 'checkin', ?, 'failed_final',
+        'getaddrinfo ENOTFOUND fixture.example', ?)`,
+		day, f.service.now().UTC().Format(time.RFC3339)); err != nil {
+		t.Fatal(err)
+	}
+	f.runtime.checkin = providerruntime.Checkin{Outcome: "claimed", Credit: 100}
+	if err := f.service.Run(ctx, "fixture", "a1", "checkin"); err != nil {
+		t.Fatal(err)
+	}
+	if f.runtime.checkinCalls != 1 {
+		t.Fatalf("legacy DNS failure should be retried, checkin calls = %d",
+			f.runtime.checkinCalls)
+	}
+	state, err := f.service.engine.CurrentState(ctx,
+		engine.Key{Target: "fixture", AccountID: "a1", Operation: engine.Checkin})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state == engine.FailedFinal || state == engine.FailedRetryable {
+		t.Fatalf("retry should replace the legacy failure, got %s", state)
+	}
+}
+
 func TestRunWritesPerAccountAuditLogs(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()

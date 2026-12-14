@@ -1844,6 +1844,10 @@ func (s *Service) runOne(
 	result := runResult{Provider: provider, Account: account, Action: operation}
 	switch operation {
 	case "checkin":
+		if err := s.recoverCheckinTransportFailure(ctx, provider, account); err != nil {
+			result.Err = err
+			return result
+		}
 		var obs engine.Observation
 		var claimedCredit float64
 		var newCredit bool
@@ -1868,6 +1872,9 @@ func (s *Service) runOne(
 					}
 				}
 				kind := kindForCheckin(upstream.Outcome)
+				if kind == engine.RFinal && isRetryableTransportMessage(upstream.Message) {
+					kind = engine.RRetryable
+				}
 				claimedCredit = upstream.Credit
 				newCredit = kind == engine.RSuccess && reportsCheckinReceipt(provider)
 				return engine.ExternalResult{Kind: kind, Message: upstream.Message}, nil
@@ -2955,6 +2962,54 @@ func kindForCheckin(outcome string) engine.ResultKind {
 	default:
 		return engine.RRetryable
 	}
+}
+
+func isRetryableTransportMessage(message string) bool {
+	message = strings.ToLower(message)
+	for _, marker := range []string{
+		"enotfound", "eai_again", "no such host", "server misbehaving",
+		"temporary failure in name resolution",
+		"econnrefused", "econnreset", "etimedout", "network is unreachable",
+	} {
+		if strings.Contains(message, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+// recoverCheckinTransportFailure repairs the failed_final rows written by
+// older plugin versions when a DNS or transport error was mistaken for a
+// terminal vendor answer. Only the current account/day and a message with a
+// concrete transport marker are changed, so real vendor refusals stay final.
+func (s *Service) recoverCheckinTransportFailure(
+	ctx context.Context, provider, account string,
+) error {
+	day := engine.BeijingDay(s.now())
+	var state, message string
+	err := s.db.QueryRowContext(ctx, `
+SELECT state, message FROM daily_ops
+WHERE target = ? AND account_id = ? AND operation = ? AND day_key = ?`,
+		provider, account, string(engine.Checkin), day).Scan(&state, &message)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if state != string(engine.FailedFinal) || !isRetryableTransportMessage(message) {
+		return nil
+	}
+	_, err = s.db.ExecContext(ctx, `
+UPDATE daily_ops
+SET state = ?, lease_holder = '', lease_expires_at = '', cooldown_until = '',
+    updated_at = ?
+WHERE target = ? AND account_id = ? AND operation = ? AND day_key = ?
+  AND state = ? AND message = ?`,
+		string(engine.FailedRetryable), s.now().UTC().Format(time.RFC3339),
+		provider, account, string(engine.Checkin), day,
+		string(engine.FailedFinal), message)
+	return err
 }
 
 func reportsCheckinReceipt(provider string) bool {

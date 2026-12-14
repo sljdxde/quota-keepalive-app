@@ -25,6 +25,7 @@ type workBuddyCheckinTarget struct {
 	active              bool
 	checked             bool
 	statusUnauthorized  bool
+	statusNetworkFail   bool
 	claimUnauthorized   bool
 	balanceUnauthorized bool
 	balanceNetworkFail  bool
@@ -64,6 +65,17 @@ func (f *workBuddyCheckinTarget) serve(t *testing.T) *httptest.Server {
 			})
 		case "/v2/billing/meter/checkin-activity-status":
 			f.statuses++
+			if f.statusNetworkFail {
+				if hijacker, ok := w.(http.Hijacker); ok {
+					conn, _, err := hijacker.Hijack()
+					if err == nil {
+						_ = conn.Close()
+						return
+					}
+				}
+				http.Error(w, "network failure", http.StatusInternalServerError)
+				return
+			}
 			if f.failUID != "" && r.Header.Get("X-User-Id") == f.failUID {
 				w.WriteHeader(http.StatusInternalServerError)
 				return
@@ -704,6 +716,46 @@ func TestWorkBuddyCheckinBalanceNetworkFailureStaysRetryable(t *testing.T) {
 	}
 	if account.Sources[0].Health != accounts.HealthHealthy {
 		t.Errorf("网络失败不得误标需重登或兜底，实际 %+v", account.Sources[0])
+	}
+}
+
+func TestWorkBuddyCheckinNetworkFailureRetriesSameDayAfterRecovery(t *testing.T) {
+	now := time.Date(2026, 10, 29, 14, 0, 0, 0, engine.Beijing)
+	target := &workBuddyCheckinTarget{
+		active: true, statusNetworkFail: true, claimCredit: 100,
+	}
+	srv := target.serve(t)
+	defer srv.Close()
+
+	a, _, accountID := newWorkBuddyCheckinApp(t, srv.URL, now)
+	obs, err := a.CallTool(context.Background(), "checkin_run",
+		rawJSON(`{"target":"workbuddy-cn","account_id":"`+accountID+`"}`))
+	if err != nil {
+		t.Fatalf("网络失败应由状态机记录: %v", err)
+	}
+	if got := obs.(engine.Observation); got.State != engine.FailedRetryable {
+		t.Errorf("状态查询网络失败应可重试，实际 %+v", got)
+	}
+	if target.statuses != 1 || target.claims != 0 {
+		t.Fatalf("失败轮次不得领取，status=%d claims=%d", target.statuses, target.claims)
+	}
+
+	target.mu.Lock()
+	target.statusNetworkFail = false
+	target.mu.Unlock()
+
+	obs, err = a.CallTool(context.Background(), "checkin_run",
+		rawJSON(`{"target":"workbuddy-cn","account_id":"`+accountID+`"}`))
+	if err != nil {
+		t.Fatalf("网络恢复后补签失败: %v", err)
+	}
+	got := obs.(engine.Observation)
+	if !got.Executed || got.State != engine.SignedConfirmed {
+		t.Errorf("网络恢复后应完成补签，实际 %+v", got)
+	}
+	if target.statuses != 3 || target.claims != 1 {
+		t.Errorf("同日恢复后只应补签一次，status=%d claims=%d",
+			target.statuses, target.claims)
 	}
 }
 

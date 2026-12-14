@@ -1939,9 +1939,11 @@ async function checkinOf(site, a, { waits = [0, 0] } = {}) {
     status = await meter(site, a, "/v2/billing/meter/checkin-activity-status")
   } catch (e) {
     if (e?.code === 1001) return { outcome: "done" }
-    // a reply WorkBuddy sent is the day's failed answer; only a request
-    // that got no answer leaves as a throw, for magpie's offline backoff
-    if (e?.status !== undefined || e?.code !== undefined) return { outcome: "failed", message: e.message }
+    // a reply WorkBuddy sent is the day's failed answer; a request that got
+    // no answer leaves as a throw, for magpie's offline backoff. Fetch
+    // errors such as ENOTFOUND carry a string code, unlike the vendor's
+    // numeric business code.
+    if (e?.status !== undefined || typeof e?.code === "number") return { outcome: "failed", message: e.message }
     throw e
   }
   if (!status?.active) return { outcome: "inactive" }
@@ -1985,9 +1987,9 @@ async function checkinOf(site, a, { waits = [0, 0] } = {}) {
           await new Promise((r) => setTimeout(r, waits[attempt]))
           break
         }
-        // a reply WorkBuddy sent is the day's failed answer; only a request
-        // that got no answer leaves as a throw, for magpie's offline backoff
-        if (e?.status !== undefined || e?.code !== undefined) return { outcome: "failed", message: e.message }
+        // a reply WorkBuddy sent is the day's failed answer; a request that
+        // got no answer leaves as a throw, for magpie's offline backoff.
+        if (e?.status !== undefined || typeof e?.code === "number") return { outcome: "failed", message: e.message }
         throw e
       }
     }
