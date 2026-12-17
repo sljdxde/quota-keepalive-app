@@ -608,6 +608,14 @@ func (s *Service) CachedListView(ctx context.Context) (View, error) {
 	// 冷启动：内存里还没有投影。先用上一份落盘投影把首屏画出来，运行时在
 	// 后台起来；实在没有快照（首次安装、刚做过写操作）才等一次运行时。
 	if snapshot, ok := s.loadViewSnapshot(); ok {
+		// 后续读取直接用内存里的这一份，别再读盘；时间戳留空表示仍然“过期”，
+		// 后台刷新完成后由 storeView 接管。
+		s.viewMu.Lock()
+		if s.viewCache == nil {
+			s.viewCache = &snapshot
+			s.viewAt = time.Time{}
+		}
+		s.viewMu.Unlock()
 		s.startViewRefresh()
 		return snapshot, nil
 	}
