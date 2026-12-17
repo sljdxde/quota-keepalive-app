@@ -104,3 +104,22 @@ func TestAppsRendersRowsBeforeActivityRefresh(t *testing.T) {
 		t.Fatal("今日活跃不应被 await 挡住首屏")
 	}
 }
+
+// 回归保护：第 n 次自动重试要按序号等待。按「当前已重试次数」算延迟时
+// 第一次是 0ms，等于立刻重跑，失败循环会变成忙等。
+func TestAppsRetryBacksOff(t *testing.T) {
+	data, err := frontendFS.ReadFile("frontend/main.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := string(data)
+	if !strings.Contains(page, "function renderRetryDelay(attempt) {") {
+		t.Fatal("缺少重试间隔函数")
+	}
+	if !strings.Contains(page, "renderRetryDelay(count + 1)") {
+		t.Fatal("定时器应按「第几次重试」计算等待时间，否则首次重试 0ms 立即重跑")
+	}
+	if !strings.Contains(page, "Math.min(8000, 2500 * attempt)") {
+		t.Fatal("等待时间应从 2.5s 起逐次放缓并封顶")
+	}
+}

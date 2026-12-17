@@ -6278,6 +6278,10 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
   const renderRetryCounts = {};
   const renderRetryTimers = {};
   const renderRetryLimit = 5;
+  // 第 n 次重试前等多久：2.5s 起、逐次放缓，最长 8s。
+  function renderRetryDelay(attempt) {
+    return Math.min(8000, 2500 * attempt);
+  }
   function cancelRenderRetry(key) {
     if (renderRetryTimers[key]) window.clearTimeout(renderRetryTimers[key]);
     renderRetryTimers[key] = 0;
@@ -6291,7 +6295,7 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
     renderRetryTimers[key] = window.setTimeout(function () {
       renderRetryTimers[key] = 0;
       fn();
-    }, Math.min(8000, 2500 * count));
+    }, renderRetryDelay(count + 1));
   }
 
   let appsLoadFailed = false;
@@ -6318,7 +6322,7 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
     if (count >= renderRetryLimit) {
       return "自动重试已到上限（" + renderRetryLimit + " 次）。随包供应商运行时还没起来，可以点「重试」再试一次，或稍后重新打开窗口。";
     }
-    const wait = Math.round(Math.min(8000, 2500 * (count - 1)) / 1000);
+    const wait = Math.round(renderRetryDelay(count) / 1000);
     return "随包供应商运行时还没就绪，第 " + count + " 次自动重试约 " + wait + " 秒后开始，也可以直接点「重试」。";
   }
 
