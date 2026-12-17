@@ -213,8 +213,11 @@ function sourceLogoNode(source) {
   logo.className = "source-logo";
   logo.setAttribute("aria-hidden", "true");
   if (providerIconSpec(value)) {
-    return populateProviderIcon(logo, { id: value });
-    } else if (value === "dsh" || value.indexOf("deepseek") >= 0) {
+    // 带上来源 id 做 class，让每种来源能用自己的配色，而不是共用兜底色。
+    const node = populateProviderIcon(logo, { id: value });
+    if (value) logo.classList.add(value);
+    return node;
+  } else if (value === "dsh" || value.indexOf("deepseek") >= 0) {
       logo.classList.add("dsh");
       logo.innerHTML = '<svg viewBox="0 0 16 16" fill="none">' +
         '<path d="M2.4 5.6c1.6-1.8 3.1-1.8 4.7 0 1.6 1.8 3.1 1.8 4.7 0 1-.1 1.5.3 1.8.7" ' +

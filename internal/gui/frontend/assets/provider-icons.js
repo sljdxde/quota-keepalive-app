@@ -15,6 +15,20 @@ const PROVIDER_ICONS = {
   "trae-global": { path: "assets/provider-icons/trae.svg", mode: "mask" },
   trae: { path: "assets/provider-icons/trae.svg", mode: "mask" },
   zcode: { path: "assets/provider-icons/zcode.png", mode: "color" },
+  // Token 速度页的 Agent 来源。都用各家官方品牌图标（取自随仓库的 magpie 图标集）：
+  // 彩色原图直接贴图，单色品牌标记用 mask 跟随 currentColor。
+  codex: { path: "assets/provider-icons/codex.svg", mode: "color" },
+  claude: { path: "assets/provider-icons/claude.svg", mode: "color" },
+  dsh: { path: "assets/provider-icons/dsh.svg", mode: "color" },
+  gemini: { path: "assets/provider-icons/gemini.svg", mode: "color" },
+  qwen: { path: "assets/provider-icons/qwen.svg", mode: "color" },
+  copilot: { path: "assets/provider-icons/copilot.svg", mode: "mask" },
+  t3code: { path: "assets/provider-icons/t3code.svg", mode: "mask" },
+  antigravity: { path: "assets/provider-icons/antigravity.svg", mode: "color" },
+  pi: { path: "assets/provider-icons/pi.svg", mode: "color" },
+  prime: { path: "assets/provider-icons/prime.svg", mode: "mask" },
+  omp: { path: "assets/provider-icons/omp.svg", mode: "mask" },
+  iflow: { path: "assets/provider-icons/iflow.png", mode: "color" },
 };
 
 export function providerIconSpec(provider) {
