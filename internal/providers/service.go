@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"qka/internal/accounts"
+	"qka/internal/atomicfile"
 	"qka/internal/capabilities"
 	"qka/internal/engine"
 	"qka/internal/features"
@@ -231,6 +232,13 @@ type Service struct {
 	viewAt    time.Time
 	// viewRefreshing 表示已有一次后台刷新在跑，避免过期时重复发起。
 	viewRefreshing bool
+	// viewSnapshot 是上一份成功投影的落盘文件。进程刚起来时内存缓存为空，
+	// 先把它当首屏数据交给页面，再后台刷新，页面不必等一次冷启动。
+	// snapshotMu 保护 snapshotPath/snapshotWriting/snapshotPending。
+	snapshotMu      sync.Mutex
+	snapshotPath    string
+	snapshotWriting bool
+	snapshotPending *View
 
 	creditMu     sync.Mutex
 	creditSynced map[string]bool
@@ -284,6 +292,14 @@ func (s *Service) SetRuntimeAuthRecovery(fn func(context.Context) error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.recoverAuth = fn
+}
+
+// SetViewSnapshotPath 把上一份成功投影落盘到 path，供下次冷启动秒开页面。
+// 写入尽力而为、只在有更新的投影时异步进行；读取失败一律当作没有快照。
+func (s *Service) SetViewSnapshotPath(path string) {
+	s.snapshotMu.Lock()
+	defer s.snapshotMu.Unlock()
+	s.snapshotPath = path
 }
 
 func (s *Service) runtime(ctx context.Context) (Runtime, error) {
@@ -581,26 +597,40 @@ func (s *Service) CachedListView(ctx context.Context) (View, error) {
 	cached := s.viewCache
 	stale := s.viewAt.IsZero() || s.now().Sub(s.viewAt) > providerViewTTL
 	if cached != nil {
-		shouldRefresh := stale && !s.viewRefreshing
-		if shouldRefresh {
-			s.viewRefreshing = true
-		}
 		view := cloneView(*cached)
 		s.viewMu.Unlock()
-		if shouldRefresh {
-			go func() {
-				defer func() {
-					s.viewMu.Lock()
-					s.viewRefreshing = false
-					s.viewMu.Unlock()
-				}()
-				_, _ = s.List(context.Background())
-			}()
+		if stale {
+			s.startViewRefresh()
 		}
 		return view, nil
 	}
 	s.viewMu.Unlock()
+	// 冷启动：内存里还没有投影。先用上一份落盘投影把首屏画出来，运行时在
+	// 后台起来；实在没有快照（首次安装、刚做过写操作）才等一次运行时。
+	if snapshot, ok := s.loadViewSnapshot(); ok {
+		s.startViewRefresh()
+		return snapshot, nil
+	}
 	return s.List(ctx)
+}
+
+// startViewRefresh 在后台同步一次投影；已有刷新在跑时直接返回。
+func (s *Service) startViewRefresh() {
+	s.viewMu.Lock()
+	if s.viewRefreshing {
+		s.viewMu.Unlock()
+		return
+	}
+	s.viewRefreshing = true
+	s.viewMu.Unlock()
+	go func() {
+		defer func() {
+			s.viewMu.Lock()
+			s.viewRefreshing = false
+			s.viewMu.Unlock()
+		}()
+		_, _ = s.List(context.Background())
+	}()
 }
 
 // PeekView 返回当前缓存的供应商投影（只读、不触发运行时）。日志页用它把
@@ -619,6 +649,62 @@ func (s *Service) storeView(view View) {
 	s.viewCache = &view
 	s.viewAt = s.now()
 	s.viewMu.Unlock()
+	s.persistViewSnapshot(view)
+}
+
+// persistViewSnapshot 异步写一份投影快照。同一时刻最多一个写入在跑，期间到达
+// 的新投影只保留最新一份，避免后台刷新频繁时排队写盘。
+func (s *Service) persistViewSnapshot(view View) {
+	s.snapshotMu.Lock()
+	if s.snapshotPath == "" {
+		s.snapshotMu.Unlock()
+		return
+	}
+	s.snapshotPending = &view
+	if s.snapshotWriting {
+		s.snapshotMu.Unlock()
+		return
+	}
+	s.snapshotWriting = true
+	s.snapshotMu.Unlock()
+	go s.writeViewSnapshots()
+}
+
+func (s *Service) writeViewSnapshots() {
+	for {
+		s.snapshotMu.Lock()
+		view := s.snapshotPending
+		s.snapshotPending = nil
+		path := s.snapshotPath
+		if view == nil || path == "" {
+			s.snapshotWriting = false
+			s.snapshotMu.Unlock()
+			return
+		}
+		s.snapshotMu.Unlock()
+		if data, err := json.Marshal(view); err == nil {
+			_ = atomicfile.WriteFile(path, data, 0o600)
+		}
+	}
+}
+
+// loadViewSnapshot 读取上一份成功投影。任何读取/解析失败都等于没有快照。
+func (s *Service) loadViewSnapshot() (View, bool) {
+	s.snapshotMu.Lock()
+	path := s.snapshotPath
+	s.snapshotMu.Unlock()
+	if path == "" {
+		return View{}, false
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return View{}, false
+	}
+	var view View
+	if err := json.Unmarshal(data, &view); err != nil || len(view.Providers) == 0 {
+		return View{}, false
+	}
+	return view, true
 }
 
 // invalidateView drops the cached projection so the next page load reflects a
@@ -628,6 +714,15 @@ func (s *Service) invalidateView() {
 	s.viewCache = nil
 	s.viewAt = time.Time{}
 	s.viewMu.Unlock()
+	// 写操作之后不能再用落盘的旧投影（开关、登录都刚改过），丢掉它；
+	// 下一次成功投影会重新写一份。
+	s.snapshotMu.Lock()
+	path := s.snapshotPath
+	s.snapshotPending = nil
+	s.snapshotMu.Unlock()
+	if path != "" {
+		_ = os.Remove(path)
+	}
 }
 
 func cloneView(view View) View {

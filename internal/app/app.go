@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -135,6 +136,8 @@ func Build(ctx context.Context, cfg Config) (*App, error) {
 	)
 	a.providers.SetRiskGuard(a.riskGuard)
 	a.providers.SetRuntimeAuthRecovery(a.recoverProviderAuth)
+	// 上一份投影落盘：冷启动先拿它秒开页面，运行时再在后台起来。
+	a.providers.SetViewSnapshotPath(filepath.Join(cfg.ConfigDir, "provider-view.json"))
 	a.startLogPruner()
 
 	return a, nil
