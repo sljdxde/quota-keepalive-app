@@ -39,11 +39,18 @@ func response(status int, body io.Reader) *http.Response {
 }
 
 func releaseFeed(version, platform, name, artifactURL, hash string, includeArtifacts bool) []byte {
+	return releaseFeedNotes(version, platform, name, artifactURL, hash, includeArtifacts, "")
+}
+
+func releaseFeedNotes(version, platform, name, artifactURL, hash string, includeArtifacts bool, notes string) []byte {
 	stable := map[string]any{
 		"version": version,
 		"url":     artifactURL,
 		"name":    name,
 		"sha256":  hash,
+	}
+	if notes != "" {
+		stable["notes"] = notes
 	}
 	if includeArtifacts {
 		stable["artifacts"] = []map[string]any{{

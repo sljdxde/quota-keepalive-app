@@ -30,6 +30,9 @@ type ReleaseInfo struct {
 	URL     string `json:"url"`
 	SHA256  string `json:"sha256"`
 	Name    string `json:"name,omitempty"`
+	// Notes 是该版本的更新说明（Markdown 原文），来自 feed 的 stable.notes，
+	// 供 GUI 在应用内弹窗渲染，不再跳转网页。
+	Notes string `json:"notes,omitempty"`
 	// MirrorPrefix 是运行时提示：记录本次 feed 实际走通的镜像前缀，安装包
 	// 下载优先复用同一条链路。它不属于发布 feed，也不会写进 staged.json。
 	MirrorPrefix string `json:"-"`

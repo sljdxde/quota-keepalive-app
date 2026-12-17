@@ -86,3 +86,62 @@ func TestCheckCarriesReleaseURL(t *testing.T) {
 		t.Fatalf("release url = %q", status.ReleaseURL)
 	}
 }
+
+// feed 里的更新说明要一路带到 Status，前端才能在应用内弹窗渲染，
+// 不再依赖跳转 release 页。
+func TestCheckCarriesReleaseNotes(t *testing.T) {
+	artifact := []byte("payload")
+	sum := digest(artifact)
+	notes := "# Quota Keepalive 0.1.59\n\n## 更新摘要\n\n- 更新说明在应用内展示"
+	feed := releaseFeedNotes("0.1.59", "darwin/arm64", "QKA-0.1.59-arm64.zip",
+		"https://updates.example/QKA-0.1.59-arm64.zip", sum, true, notes)
+	svc := &Service{
+		CurrentVersion: "0.1.58",
+		FeedURL:        "https://updates.example/feed.json",
+		StateDir:       t.TempDir(),
+		Platform:       "darwin/arm64",
+		Client: doerFunc(func(req *http.Request) (*http.Response, error) {
+			return response(200, bytes.NewReader(feed)), nil
+		}),
+	}
+	status, err := svc.Check(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status.ReleaseNotes != notes {
+		t.Fatalf("release notes = %q", status.ReleaseNotes)
+	}
+	if status.ReleaseURL != releasePagePrefix+"v0.1.59" {
+		t.Fatalf("release url = %q", status.ReleaseURL)
+	}
+}
+
+// 已暂存的更新在重启后恢复时也要带上说明：status() 只读 staged.json。
+func TestStatusRestoresNotesFromStaged(t *testing.T) {
+	artifact := bytes.Repeat([]byte("qka-update-payload"), 4096)
+	sum := digest(artifact)
+	notes := "# Quota Keepalive 0.1.59\n\n## 已知限制\n\n- 暂无"
+	svc := &Service{
+		CurrentVersion: "0.1.58",
+		StateDir:       t.TempDir(),
+		Platform:       "darwin/arm64",
+		Client: doerFunc(func(req *http.Request) (*http.Response, error) {
+			resp := response(200, bytes.NewReader(artifact))
+			resp.ContentLength = int64(len(artifact))
+			return resp, nil
+		}),
+	}
+	ctx := context.Background()
+	release := Release{Version: "0.1.59", Name: "QKA-0.1.59-arm64.zip",
+		URL: "https://updates.example/QKA-0.1.59-arm64.zip", SHA256: sum, Notes: notes}
+	if _, err := svc.download(ctx, release); err != nil {
+		t.Fatal(err)
+	}
+	status := svc.status()
+	if !status.Ready {
+		t.Fatalf("status = %+v，want Ready", status)
+	}
+	if status.ReleaseNotes != notes {
+		t.Fatalf("暂存恢复的 release notes = %q", status.ReleaseNotes)
+	}
+}

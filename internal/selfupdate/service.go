@@ -149,9 +149,11 @@ type Status struct {
 	Downloaded     bool   `json:"downloaded"`
 	Ready          bool   `json:"ready"`
 	Artifact       string `json:"artifact,omitempty"`
-	// ReleaseURL 指向这次版本在 GitHub 上的 release 页（更新说明）。
+	// ReleaseURL 指向这次版本在 GitHub 上的 release 页（兜底入口）。
 	ReleaseURL string `json:"release_url,omitempty"`
-	Message    string `json:"message,omitempty"`
+	// ReleaseNotes 是这次版本的更新说明原文（Markdown），在应用内渲染。
+	ReleaseNotes string `json:"release_notes,omitempty"`
+	Message      string `json:"message,omitempty"`
 }
 
 type stagedRelease struct {
@@ -374,6 +376,7 @@ func (s *Service) fetchRelease(ctx context.Context) (Status, Release, error) {
 	status.Available = true
 	status.Artifact = release.Name
 	status.ReleaseURL = releasePageURL(release.Version)
+	status.ReleaseNotes = release.Notes
 	status.Message = note + "发现新版本，可下载安装"
 	return status, release, nil
 }
@@ -598,6 +601,7 @@ type feedData struct {
 	URL       string
 	Name      string
 	SHA256    string
+	Notes     string
 	Artifacts []Artifact
 }
 
@@ -608,6 +612,7 @@ func parseFeed(data []byte) (feedData, error) {
 			URL       string     `json:"url"`
 			Name      string     `json:"name"`
 			SHA256    string     `json:"sha256"`
+			Notes     string     `json:"notes"`
 			Artifacts []Artifact `json:"artifacts"`
 		} `json:"stable"`
 	}
@@ -620,7 +625,7 @@ func parseFeed(data []byte) (feedData, error) {
 	}
 	return feedData{
 		Version: stable.Version, URL: stable.URL, Name: stable.Name,
-		SHA256: stable.SHA256, Artifacts: stable.Artifacts,
+		SHA256: stable.SHA256, Notes: stable.Notes, Artifacts: stable.Artifacts,
 	}, nil
 }
 
@@ -982,6 +987,7 @@ func (s *Service) status() Status {
 	status.Ready = true
 	status.Artifact = staged.Name
 	status.ReleaseURL = releasePageURL(staged.Version)
+	status.ReleaseNotes = staged.Notes
 	status.Message = "已验证的更新已暂存"
 	return status
 }
@@ -1155,7 +1161,7 @@ func selectRelease(data []byte, platform, current, mirror string) (Release, erro
 	}
 	release := Release{
 		Version: stable.Version, URL: selected.URL,
-		SHA256: selected.SHA256, Name: selected.Name,
+		SHA256: selected.SHA256, Name: selected.Name, Notes: stable.Notes,
 	}
 	if !newer(release.Version, current) {
 		return Release{}, ErrNoUpdate
