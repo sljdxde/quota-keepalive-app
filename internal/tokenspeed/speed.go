@@ -241,9 +241,12 @@ func (s *Service) computeSnapshot(now time.Time) Snapshot {
 	// 只靠保留速率的 agent 也能生成正确的来源/会话行。
 	agentMeta := make(map[string]liveRate)
 	// busyByAgent 记录有后台任务在跑（工具执行）的 agent：这段时间没有 token，
-	// 但会话确实在忙，保留速率可以一直显示到任务结束；普通闲置只保留 15 秒，
+	// 但会话确实在忙，保留速率可以延长到 toolSpeedHold；普通闲置只保留 15 秒，
 	// 让数字在 agent 真正停下后尽快回到 0（用户反馈「变动非常慢」）。
+	// jobSinceByAgent 记这些 agent 当前 job 的开始时刻，用来拒绝「复活」早已
+	// 过期的实测值。
 	busyByAgent := make(map[string]bool)
+	jobSinceByAgent := make(map[string]int64)
 	generatingAgents := 0
 
 	rememberActive := func(agentID string, atMS int64) {
@@ -335,8 +338,17 @@ func (s *Service) computeSnapshot(now time.Time) Snapshot {
 			continue
 		}
 		rememberMeta(agentID, stateDisplaySource(state), state.model, state.lastLineMS)
+		// busy 只表示「会话还在忙」，能延长保留的时长；真正能保留多久由
+		// 实测值的年龄决定（见下面保留循环里的 toolSpeedHold 上限）。
 		if state.jobOpen > 0 || piToolsRunning(state, nowMS) {
 			busyByAgent[agentID] = true
+		}
+		// 记住当前 job 的开始时刻，供保留循环判断「这个值是在任务开始之后测到的
+		// 吗」。多个文件折叠到同一 agent 时取最晚的开始时刻，宁严勿松。
+		if state.jobOpen > 0 && state.jobSinceMS > 0 {
+			if prev, ok := jobSinceByAgent[agentID]; !ok || state.jobSinceMS > prev {
+				jobSinceByAgent[agentID] = state.jobSinceMS
+			}
 		}
 		if !state.active || state.lastLineMS == 0 ||
 			nowMS-state.lastLineMS > staleAfter.Milliseconds() {
@@ -415,10 +427,21 @@ func (s *Service) computeSnapshot(now time.Time) Snapshot {
 		if endMS <= 0 {
 			continue
 		}
-		// 普通闲置只保留 liveWindow（15 秒，与旧版一致），让 agent 真正停下
-		// 后数字尽快回落；工具执行期间没有 token，但会话在忙，保留到最后一次
-		// 实测值，直到任务结束（pi 侧另有 toolSpeedHold 兜底中断的轮次）。
-		if !busyByAgent[agentID] && nowMS-endMS > liveWindow.Milliseconds() {
+		// 保留窗口按「实测值的年龄」算，而不是按 job 开始时刻算：普通闲置只
+		// 保留 liveWindow（15 秒），让 agent 真正停下后数字尽快回落；会话仍在
+		// 忙（工具执行中）时延长到 toolSpeedHold（10 分钟），兜住被中断、工具
+		// 结果再也不会落盘的轮次，避免永远挂着旧数字。
+		hold := liveWindow
+		if busyByAgent[agentID] {
+			// 工具执行能延长保留，但不能把「任务开始前就已经过期的值」复活：
+			// 一段长时间闲置之后才开始的 job，没有资格继承旧的实测值。
+			hold = toolSpeedHold
+			if since := jobSinceByAgent[agentID]; since > 0 &&
+				since-endMS > liveWindow.Milliseconds() {
+				continue
+			}
+		}
+		if nowMS-endMS > hold.Milliseconds() {
 			continue
 		}
 		heldOutput, heldTotal, ok := heldLiveRate(measured, agentID, endMS)

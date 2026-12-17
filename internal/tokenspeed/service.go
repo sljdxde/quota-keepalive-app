@@ -82,7 +82,11 @@ type fileState struct {
 	lastLineMS    int64
 	// jobOpen 是尚未 settled 的后台任务数（当前只有 DSH 会写这类事件）：
 	// 工具执行期间没有 token，但会话仍在活动，保留速率不应过期。
-	jobOpen    int
+	jobOpen int
+	// jobSinceMS 是当前这批后台任务最早开始的时刻。保留时长有上限
+	// （toolSpeedHold，见 speed.go），并且只有「任务开始时还没过期」的实测值
+	// 才能被延长——否则一段长时间闲置后新开的任务会把早已过期的旧数字复活。
+	jobSinceMS int64
 	model      string
 	project    string
 	prevTotals *usage

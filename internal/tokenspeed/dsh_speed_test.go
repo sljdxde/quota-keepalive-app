@@ -291,24 +291,23 @@ func TestDSHIngestHeaderAndStepEdges(t *testing.T) {
 	}
 }
 
-// 工具执行期间没有新 token，但会话仍在活动：保留最后一次实测速率，不能
-// 因为「最近没有新响应」在 5 分钟后掉成 0；job settled 且真正闲置后才归零。
-func TestDSHOpenJobKeepsHeldRate(t *testing.T) {
+// 工具执行期间没有新 token，但会话仍在活动：保留最后一次实测速率。延长保留
+// 只对「任务开始时还没过 liveWindow 的值」生效，且总时长不超过 toolSpeedHold
+// ——轮次被中断、job 永远不 settled 时不能一直挂着旧数字。
+func TestDSHOpenJobHoldsFreshRateWithCap(t *testing.T) {
 	root := t.TempDir()
 	base := dshFixedNow()
 	endBase := base.UnixMilli()
-	path := dshSessionPath(root, "jobhold0-0000-4000-8000-000000000001")
-	frame := dshFrame(t,
-		`{"type":"session","version":4,"id":"jobhold0"}`,
+	path := dshSessionPath(root, "jobhold1-0000-4000-8000-000000000001")
+	dshWriteFile(t, path, dshFrame(t,
+		`{"type":"session","version":4,"id":"jobhold1"}`,
 		dshStepStart(1, 1, endBase-2600),
 		dshTimedAssistantEvent("msg-job", endBase,
 			endBase-1100, endBase-1100, endBase-500, endBase-459,
 			50, 30, 100, 150),
-	)
-	dshWriteFile(t, path, frame)
+	))
 
 	now := base.Add(2 * time.Second)
-	// 用可变时钟：dshNewService 把 now 按值捕获，后续推进时间不会生效。
 	service := New(Config{
 		Roots: []Root{{Source: "dsh", Path: root}},
 		Now:   func() time.Time { return now },
@@ -319,18 +318,13 @@ func TestDSHOpenJobKeepsHeldRate(t *testing.T) {
 		t.Fatalf("初始实测速率 = %.3f, want 23.333", want)
 	}
 
-	// 普通闲置超过 liveWindow（15 秒）后回落，保证数字在 agent 停下后尽快归零。
-	now = base.Add(20 * time.Second)
-	service.Poll()
-	if got := service.Snapshot().OutputTokensPerSecond; got != 0 {
-		t.Fatalf("闲置超过 15 秒应归零，实际 %.3f", got)
-	}
-
-	// 工具注册后长时间执行：会话在忙、只是没有 token，保留最后实测值。
-	jobMS := now.UnixMilli()
+	// 响应刚结束就注册 job：这是真实时序（工具紧跟 step 结束开始）。
 	dshAppendFile(t, path, dshFrame(t,
-		fmt.Sprintf(`{"type":"job/registered","seq":50,"time":%d}`, jobMS)))
-	now = base.Add(20 * time.Minute)
+		fmt.Sprintf(`{"type":"job/registered","seq":50,"time":%d}`, now.UnixMilli())))
+	service.Poll()
+
+	// 任务跑了 5 分钟仍无新 token：会话在忙，保留最后实测值。
+	now = base.Add(5 * time.Minute)
 	service.Poll()
 	if state := service.files[path]; state == nil || state.jobOpen != 1 {
 		t.Fatalf("jobOpen = %+v, want 1", state)
@@ -339,13 +333,52 @@ func TestDSHOpenJobKeepsHeldRate(t *testing.T) {
 		t.Fatalf("工具执行期间应保留 %.3f，实际 %.3f", want, got)
 	}
 
-	// job 结束后回到普通闲置：liveWindow 之后归零。
-	dshAppendFile(t, path, dshFrame(t,
-		fmt.Sprintf(`{"type":"job/settled","seq":51,"time":%d}`, now.UnixMilli())))
+	// 超过 toolSpeedHold 仍未 settled：视为轮次被中断，归零，不能永远挂着。
+	now = base.Add(toolSpeedHold + time.Minute)
 	service.Poll()
-	now = now.Add(liveWindow + time.Second)
+	if state := service.files[path]; state == nil || state.jobOpen != 1 {
+		t.Fatalf("jobOpen = %+v, want 1（仍挂着）", state)
+	}
+	if got := service.Snapshot().OutputTokensPerSecond; got != 0 {
+		t.Fatalf("工具执行超过保留上限后应归零，实际 %.3f", got)
+	}
+}
+
+// 长时间闲置之后才开始的后台任务，不能把早已过期的实测值「复活」：那会让
+// 一个刚启动、还没有任何 token 的任务凭空显示出上一次的速度。
+func TestDSHOpenJobDoesNotReviveStaleRate(t *testing.T) {
+	root := t.TempDir()
+	base := dshFixedNow()
+	endBase := base.UnixMilli()
+	path := dshSessionPath(root, "jobhold2-0000-4000-8000-000000000001")
+	dshWriteFile(t, path, dshFrame(t,
+		`{"type":"session","version":4,"id":"jobhold2"}`,
+		dshStepStart(1, 1, endBase-2600),
+		dshTimedAssistantEvent("msg-job", endBase,
+			endBase-1100, endBase-1100, endBase-500, endBase-459,
+			50, 30, 100, 150),
+	))
+
+	now := base.Add(2 * time.Second)
+	service := New(Config{
+		Roots: []Root{{Source: "dsh", Path: root}},
+		Now:   func() time.Time { return now },
+	})
+	service.Poll()
+	if got := service.Snapshot().OutputTokensPerSecond; got <= 0 {
+		t.Fatalf("初始应测得速率，实际 %.3f", got)
+	}
+
+	// 闲置 20 秒（超过 liveWindow）后速率归零，然后才开始一个 job。
+	now = base.Add(20 * time.Second)
 	service.Poll()
 	if got := service.Snapshot().OutputTokensPerSecond; got != 0 {
-		t.Fatalf("任务结束并闲置超时后应归零，实际 %.3f", got)
+		t.Fatalf("闲置超过 15 秒应归零，实际 %.3f", got)
+	}
+	dshAppendFile(t, path, dshFrame(t,
+		fmt.Sprintf(`{"type":"job/registered","seq":50,"time":%d}`, now.UnixMilli())))
+	service.Poll()
+	if got := service.Snapshot().OutputTokensPerSecond; got != 0 {
+		t.Fatalf("过期值不应被新任务复活，实际 %.3f", got)
 	}
 }

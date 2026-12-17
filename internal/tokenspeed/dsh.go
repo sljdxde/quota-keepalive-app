@@ -423,9 +423,16 @@ func (s *Service) ingestDSH(path string, state *dshFileState, line []byte) {
 		switch event.Type {
 		case "job/registered":
 			state.view.jobOpen++
+			if state.view.jobOpen == 1 {
+				// 事件没带时间时退回最近活动时间，避免退化成「永不过期」。
+				state.view.jobSinceMS = firstPositive(event.Time, state.view.lastLineMS)
+			}
 		case "job/settled":
 			if state.view.jobOpen > 0 {
 				state.view.jobOpen--
+			}
+			if state.view.jobOpen == 0 {
+				state.view.jobSinceMS = 0
 			}
 		}
 	}
