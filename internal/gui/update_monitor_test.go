@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"strings"
 	"testing"
 
 	"qka/internal/selfupdate"
@@ -42,5 +43,15 @@ func TestUpdateUiShipped(t *testing.T) {
 		`id="settings-update-notes"`,
 		`function formatBytes(`,
 		`>更新说明</button>`,
+		// 更新说明在应用内弹窗渲染，不再跳转网页。
+		`id="update-notes-modal"`,
+		`function renderNotesMarkdown(`,
+		`function openUpdateNotesModal(`,
+		`view.release_notes`,
 	)
+	for _, gone := range []string{`OpenURL(view.release_url)`} {
+		if strings.Contains(page, gone) {
+			t.Errorf("更新说明入口不应再跳网页: %q", gone)
+		}
+	}
 }

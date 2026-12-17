@@ -614,6 +614,72 @@
     padding: 2px 20px 14px;
     scrollbar-gutter: stable;
   }
+  /* 更新说明弹层：feed 的 stable.notes 原文在这里渲染，不再跳网页。
+     宽度对齐活跃记录弹层；正文是一份小号 Markdown 文档。 */
+  .update-notes-dialog {
+    width: min(620px, calc(100% - 32px));
+    height: min(560px, calc(100% - 40px));
+  }
+  .update-notes-dialog .am-x { margin-left: auto; }
+  .update-notes-body {
+    padding: 2px 20px 16px;
+    scrollbar-gutter: stable;
+    color: var(--ink2);
+    font-size: var(--fs-sm);
+    line-height: 1.55;
+  }
+  .update-notes-body h2,
+  .update-notes-body h3 {
+    margin: 14px 0 6px;
+    color: var(--ink);
+    font-size: var(--fs-md);
+    font-weight: 600;
+  }
+  .update-notes-body h3 { color: var(--ink2); }
+  .update-notes-body p { margin: 6px 0; }
+  .update-notes-body ul,
+  .update-notes-body ol { margin: 6px 0; padding-left: 18px; }
+  .update-notes-body li { margin: 3px 0; }
+  .update-notes-body code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: var(--fs-xs);
+    background: var(--card2);
+    border: .5px solid var(--line-2);
+    border-radius: 4px;
+    padding: 1px 4px;
+  }
+  .update-notes-body pre {
+    margin: 8px 0;
+    padding: 8px 10px;
+    background: var(--card2);
+    border: .5px solid var(--line-2);
+    border-radius: 8px;
+    overflow-x: auto;
+  }
+  .update-notes-body pre code { background: none; border: 0; padding: 0; font-size: var(--fs-xs); }
+  .update-notes-body a { color: var(--accent); text-decoration: underline; }
+  .update-notes-body blockquote {
+    margin: 8px 0;
+    padding: 4px 10px;
+    border-left: 3px solid var(--line-2);
+    color: var(--ink3);
+  }
+  .update-notes-body hr {
+    border: 0;
+    border-top: .5px solid var(--line-2);
+    margin: 12px 0;
+  }
+  .update-notes-body table {
+    border-collapse: collapse;
+    margin: 8px 0;
+    font-size: var(--fs-xs);
+  }
+  .update-notes-body th,
+  .update-notes-body td {
+    border: .5px solid var(--line-2);
+    padding: 3px 8px;
+    text-align: left;
+  }
   .acctlog-day {
     margin: 14px 0 4px; color: var(--muted);
     font-size: var(--fs-2xs); font-weight: 600; letter-spacing: .03em;
@@ -2966,6 +3032,19 @@
         </footer>
       </div>
     </div>
+
+    <div class="modal hidden" id="update-notes-modal" role="dialog" aria-modal="true" aria-labelledby="update-notes-modal-title">
+      <div class="dialog adialog update-notes-dialog">
+        <header>
+          <div class="am-who">
+            <h2 id="update-notes-modal-title">更新说明</h2>
+            <p id="update-notes-modal-sub"></p>
+          </div>
+          <button class="text am-x" id="update-notes-modal-close" type="button" data-close aria-label="关闭">关闭</button>
+        </header>
+        <div class="abody update-notes-body" id="update-notes-modal-body"></div>
+      </div>
+    </div>
   </div>
 
 <dialog class="command-dialog" id="command-dialog" aria-labelledby="command-title">
@@ -4014,13 +4093,117 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
     install.textContent = view.ready ? "安装并重启" : "下载并安装";
     const notes = document.getElementById("settings-update-notes");
     if (notes) {
-      notes.hidden = !view.release_url;
-      if (view.release_url) {
+      notes.hidden = !view.release_notes;
+      if (view.release_notes) {
         notes.onclick = function () {
-          Bound.OpenURL(view.release_url).catch(function () {});
+          openUpdateNotesModal(view);
         };
       }
     }
+  }
+
+  // ---- 更新说明弹窗：渲染 feed 带回的更新说明，不再跳转网页 ----
+  let updateNotesStatus = null;
+
+  function openUpdateNotesModal(status) {
+    updateNotesStatus = status || null;
+    const body = document.getElementById("update-notes-modal-body");
+    if (body) body.innerHTML = renderNotesMarkdown(updateNotesStatus && updateNotesStatus.release_notes || "");
+    const sub = document.getElementById("update-notes-modal-sub");
+    if (sub) {
+      const version = updateNotesStatus && updateNotesStatus.latest_version;
+      sub.textContent = version ? "版本 " + version : "";
+    }
+    document.getElementById("update-notes-modal").classList.remove("hidden");
+    updateNotesModalA11y.onOpen();
+  }
+
+  function closeUpdateNotesModal() {
+    const modal = document.getElementById("update-notes-modal");
+    if (!modal || modal.classList.contains("hidden")) return;
+    modal.classList.add("hidden");
+    updateNotesModalA11y.onClose();
+  }
+
+  // 极简 Markdown 渲染：只覆盖更新说明用到的六段式（标题/列表/代码/表格/
+  // 引用/链接/加粗/行内代码）。整段先 escapeHTML 再套格式，杜绝注入。
+  function renderNotesMarkdown(text) {
+    const raw = String(text || "");
+    if (!raw.trim()) {
+      return "<p>这次更新没有附带说明，可在设置里查看版本号。</p>";
+    }
+    const lines = raw.replace(/\r\n?/g, "\n").split("\n");
+    const html = [];
+    let list = null;
+    let inCode = false;
+    let codeLines = null;
+    let table = null;
+    const closeList = function () {
+      if (list) { html.push("</" + list + ">"); list = null; }
+    };
+    const closeTable = function () {
+      if (table) { html.push("</tbody></table>"); table = null; }
+    };
+    const inline = function (value) {
+      let out = escapeHTML(value);
+      out = out.replace(/`([^`]+)`/g, "<code>$1</code>");
+      out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+      out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, function (all, label, href) {
+        if (!/^https?:\/\//i.test(href)) return label;
+        return '<a href="' + href + '" target="_blank" rel="noopener noreferrer">' + label + "</a>";
+      });
+      return out;
+    };
+    for (const line of lines) {
+      if (line.trim().startsWith("```")) {
+        if (inCode) {
+          html.push("<pre><code>" + escapeHTML(codeLines.join("\n")) + "</code></pre>");
+          inCode = false; codeLines = null;
+        } else {
+          closeList(); closeTable();
+          inCode = true; codeLines = [];
+        }
+        continue;
+      }
+      if (inCode) { codeLines.push(line); continue; }
+      const cells = line.match(/^\s*\|(.+)\|\s*$/);
+      if (cells && !/^\s*\|[\s:|-]+\|\s*$/.test(line)) {
+        closeList();
+        if (!table) { html.push("<table><tbody>"); table = true; }
+        const row = cells[1].split("|").map(function (cell) { return "<td>" + inline(cell.trim()) + "</td>"; }).join("");
+        html.push("<tr>" + row + "</tr>");
+        continue;
+      }
+      closeTable();
+      const heading = line.match(/^(#{1,6})\s+(.*)$/);
+      if (heading) {
+        closeList();
+        const level = heading[1].length <= 2 ? "h2" : "h3";
+        html.push("<" + level + ">" + inline(heading[2]) + "</" + level + ">");
+        continue;
+      }
+      const bullet = line.match(/^\s*[-*+]\s+(.*)$/);
+      if (bullet) {
+        if (list !== "ul") { closeList(); html.push("<ul>"); list = "ul"; }
+        html.push("<li>" + inline(bullet[1]) + "</li>");
+        continue;
+      }
+      const ordered = line.match(/^\s*\d+[.)]\s+(.*)$/);
+      if (ordered) {
+        if (list !== "ol") { closeList(); html.push("<ol>"); list = "ol"; }
+        html.push("<li>" + inline(ordered[1]) + "</li>");
+        continue;
+      }
+      closeList();
+      if (!line.trim()) continue;
+      const quote = line.match(/^>\s?(.*)$/);
+      if (quote) { html.push("<blockquote>" + inline(quote[1]) + "</blockquote>"); continue; }
+      if (/^\s*(---+|===+|\*\*\*+)\s*$/.test(line)) { html.push("<hr>"); continue; }
+      html.push("<p>" + inline(line) + "</p>");
+    }
+    if (inCode) html.push("<pre><code>" + escapeHTML(codeLines.join("\n")) + "</code></pre>");
+    closeList(); closeTable();
+    return html.join("");
   }
 
   // ---- 更新横幅：后台检查发现新版本时提示，不打断当前页 ----
@@ -6167,11 +6350,17 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
     if (event.target.id === "agent-modal") closeAgentModal();
   });
 
-  // 四个自定义弹窗共用同一套 Esc / 焦点管理。
+  // 自定义弹窗共用同一套 Esc / 焦点管理。
   const agentModalA11y = wireModalA11y("agent-modal", closeAgentModal);
   const activityModalA11y = wireModalA11y("activity-modal", closeActivityModal);
   const travelModalA11y = wireModalA11y("travel-modal", closeTravelModal);
   const remarkModalA11y = wireModalA11y("acct-remark-modal", closeAccountRemarkModal);
+  const updateNotesModalA11y = wireModalA11y("update-notes-modal", closeUpdateNotesModal);
+
+  document.getElementById("update-notes-modal-close").onclick = closeUpdateNotesModal;
+  document.getElementById("update-notes-modal").addEventListener("click", function (event) {
+    if (event.target.id === "update-notes-modal") closeUpdateNotesModal();
+  });
 
 
   // 签到管理页：供应商账号、双任务开关、手动执行与历史。
