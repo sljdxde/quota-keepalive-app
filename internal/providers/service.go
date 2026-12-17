@@ -502,7 +502,7 @@ func (s *Service) List(ctx context.Context) (View, error) {
 	if err != nil {
 		return View{}, err
 	}
-	items, err := host.Providers(ctx)
+	items, err := s.runtimeProviders(ctx, host)
 	if err != nil {
 		return View{}, err
 	}
@@ -511,7 +511,7 @@ func (s *Service) List(ctx context.Context) (View, error) {
 		// missing/unreadable file reports zero accounts. Rebuild it from the
 		// durable credential store and retry before treating it as truth.
 		if recoverErr := s.recoverAuth(ctx); recoverErr == nil {
-			if retried, retryErr := host.Providers(ctx); retryErr == nil {
+			if retried, retryErr := s.runtimeProviders(ctx, host); retryErr == nil {
 				items = retried
 			}
 		}
@@ -550,6 +550,28 @@ func (s *Service) List(ctx context.Context) (View, error) {
 // providerViewTTL 是页面投影缓存的有效期。窗口打开时先拿缓存，过期就在后台
 // 刷新；这样「打开页面」永远不会等一次运行时往返。
 var providerViewTTL = 20 * time.Second
+
+// 供应商运行时的每次往返都必须有上限：插件的 models/checkin 钩子会请求上游，
+// 上游或网络卡住时一次无上限的 RPC 会一直占着 listMu，页面就永远停在
+// 「正在加载供应商」。预算要大于宿主侧的同名上限（LoadMillis/ListMillis =
+// 10s，插件自身的钩子到点先回退），这样正常情况下总是宿主先答复。
+var (
+	providersRPCTimeout     = 20 * time.Second
+	checkinReconcileTimeout = 8 * time.Second
+)
+
+// runtimeProviders 读取运行时投影，带超时上限。
+func (s *Service) runtimeProviders(
+	ctx context.Context, host Runtime,
+) ([]providerruntime.Provider, error) {
+	callCtx, cancel := context.WithTimeout(ctx, providersRPCTimeout)
+	defer cancel()
+	items, err := host.Providers(callCtx)
+	if err != nil && ctx.Err() == nil && callCtx.Err() != nil {
+		return nil, fmt.Errorf("读取供应商超时（%s）: %w", providersRPCTimeout, err)
+	}
+	return items, err
+}
 
 // CachedListView serves the last provider projection immediately and refreshes it
 // in the background when stale. Opening the panel or the main window must not
@@ -705,11 +727,14 @@ func (s *Service) reconcileMissingCheckinGrowth(
 				// 这里同样经过共享风控闸门：日界键保证同一天只共享一次结果，
 				// 若上游返回 429/401/验证码，guard 会为该账号进入冷却，避免
 				// 状态页反复刷新时持续打上游。成功结果按天缓存，不增加外呼量。
-				upstream, err := requestguard.Do(ctx, s.riskGuard, provider.ID, account.Key,
+				// 补账只是一次顺手核对，上游卡住时到点就放弃，不能拖住整页。
+				callCtx, cancel := context.WithTimeout(ctx, checkinReconcileTimeout)
+				upstream, err := requestguard.Do(callCtx, s.riskGuard, provider.ID, account.Key,
 					"checkin_reconcile:"+day, 5*time.Minute,
 					func() (providerruntime.Checkin, error) {
-						return host.Checkin(ctx, provider.ID, account.Key)
+						return host.Checkin(callCtx, provider.ID, account.Key)
 					})
+				cancel()
 				if err != nil || upstream.Outcome != "claimed" && upstream.Outcome != "done" ||
 					upstream.Credit <= 0 {
 					continue

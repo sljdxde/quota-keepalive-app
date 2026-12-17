@@ -49,8 +49,8 @@ func (a *App) providerRuntimeFactory() providers.RuntimeFactory {
 			AuthPath:   authPath,
 			Directory:  a.cfg.ConfigDir,
 			Plugins:    plugins,
-			LoadMillis: 30_000,
-			ListMillis: 30_000,
+			LoadMillis: 10_000,
+			ListMillis: 10_000,
 		})
 		if err != nil {
 			_ = providerruntime.RemoveAuthFiles(authPath)

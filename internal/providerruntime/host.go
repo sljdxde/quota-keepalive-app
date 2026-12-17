@@ -31,8 +31,10 @@ var (
 	newCommand     = exec.Command
 	removeAuthPath = os.Remove
 	// initTimeout 限制 host 的 init 握手时长，避免卡死的 Bun 进程拖住启动链路。
+	// 它是整次 init 的上限，必须大于宿主侧单个插件的装载上限（LoadMillis），
+	// 否则一个慢插件会连累所有插件报「init 超时」，页面一行都拿不到。
 	// 变量形式便于测试注入短超时。
-	initTimeout = 15 * time.Second
+	initTimeout = 25 * time.Second
 )
 
 const maxLineBytes = 32 << 20
