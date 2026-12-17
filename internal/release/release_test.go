@@ -23,7 +23,7 @@ func TestSHA256SUMS(t *testing.T) {
 }
 
 func TestGenerateFeed(t *testing.T) {
-	data, err := GenerateFeed("1.0.0", []Artifact{
+	data, err := GenerateFeed("1.0.0", "", []Artifact{
 		{Name: "darwin-arm64", Data: []byte("a")},
 		{Name: "QKA-1.0.0-windows-arm64.zip", Platform: "windows/arm64", Data: []byte("b")},
 		{Name: "QKA-1.0.0-amd64.dmg", Data: []byte("c")},
@@ -57,5 +57,33 @@ func TestGenerateFeed(t *testing.T) {
 		if a.SHA256 == "" {
 			t.Error("每个制品应含哈希")
 		}
+	}
+}
+
+func TestGenerateFeedCarriesNotes(t *testing.T) {
+	notes := "# Quota Keepalive 1.0.0\n\n## 更新摘要\n\n- 应用内查看更新说明"
+	data, err := GenerateFeed("1.0.0", notes, []Artifact{
+		{Name: "QKA-1.0.0-arm64.dmg", Data: []byte("a")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var feed Feed
+	if err := json.Unmarshal(data, &feed); err != nil {
+		t.Fatal(err)
+	}
+	if feed.Stable.Notes != notes {
+		t.Fatalf("notes 未写入 feed: %q", feed.Stable.Notes)
+	}
+
+	// 空 notes 不应出现在 JSON 里。
+	data, err = GenerateFeed("1.0.0", "", []Artifact{
+		{Name: "QKA-1.0.0-arm64.dmg", Data: []byte("a")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "\"notes\"") {
+		t.Fatalf("空 notes 不应出现在 feed: %s", data)
 	}
 }

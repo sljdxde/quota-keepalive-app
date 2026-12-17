@@ -120,7 +120,7 @@ func TestExecuteGenerateAndWriteFailures(t *testing.T) {
 	}
 	oldGenerate := generateFeed
 	t.Cleanup(func() { generateFeed = oldGenerate })
-	generateFeed = func(string, []release.Artifact) ([]byte, error) {
+	generateFeed = func(string, string, []release.Artifact) ([]byte, error) {
 		return nil, errors.New("generate failed")
 	}
 	if err := execute([]string{
@@ -173,5 +173,44 @@ func TestRunFailureAndMain(t *testing.T) {
 	main()
 	if exitCode != 2 {
 		t.Fatalf("main exit code=%d", exitCode)
+	}
+}
+
+func TestExecuteNotesFileFlag(t *testing.T) {
+	dir := t.TempDir()
+	artifact := filepath.Join(dir, "QKA-1.2.3-arm64.dmg")
+	if err := os.WriteFile(artifact, []byte("mac"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	notes := filepath.Join(dir, "v1.2.3.md")
+	noteText := "# Quota Keepalive 1.2.3\n\n## 更新摘要\n\n- 更新说明进应用"
+	if err := os.WriteFile(notes, []byte(noteText), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "feed.json")
+	if err := execute([]string{
+		"--version", "1.2.3",
+		"--out", out,
+		"--notes-file", notes,
+		"--artifact", "darwin/arm64=" + artifact,
+	}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(data, []byte("更新说明进应用")) {
+		t.Fatalf("feed 应携带 notes 内容: %s", data)
+	}
+
+	// 缺文件必须显式报错，不能悄悄生成没有说明的 feed。
+	if err := execute([]string{
+		"--version", "1.2.3",
+		"--out", out,
+		"--notes-file", filepath.Join(dir, "missing.md"),
+		"--artifact", "darwin/arm64=" + artifact,
+	}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "read ") {
+		t.Fatalf("notes-file 缺失应报错，实际 %v", err)
 	}
 }

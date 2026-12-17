@@ -88,6 +88,15 @@ if [[ ${#args[@]} -eq 0 ]]; then
   exit 2
 fi
 
+# 更新说明（release-notes/v<version>.md）随 feed 一起分发，客户端在应用内
+# 渲染，不再跳转网页。说明是仓库内文件，CI 与本地发版流程都具备；缺失时
+# 仅跳过 notes 字段，不阻塞发版。
+NOTES_FILE="$ROOT/release-notes/v$VERSION.md"
+notes_args=()
+if [[ -f "$NOTES_FILE" ]]; then
+  notes_args=(--notes-file "$NOTES_FILE")
+fi
+
 (
   cd "$ROOT"
   go run ./cmd/releasefeed \
@@ -95,6 +104,7 @@ fi
     --base-url "$BASE_URL" \
     --require-platforms "$REQUIRE_PLATFORMS" \
     --out "$DIST/feed.json" \
+    "${notes_args[@]}" \
     "${args[@]}"
 )
 

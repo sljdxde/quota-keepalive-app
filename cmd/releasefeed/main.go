@@ -62,6 +62,7 @@ func execute(args []string, out io.Writer) error {
 	output := fs.String("out", filepath.Join("dist", "feed.json"), "feed.json 输出路径")
 	baseURL := fs.String("base-url", "", "制品下载 URL 前缀；默认按版本固定到 releases/download/v<version>")
 	requirePlatforms := fs.String("require-platforms", "", "必须全部存在的平台，逗号分隔")
+	notesFile := fs.String("notes-file", "", "更新说明 Markdown 文件；存在时写入 feed 的 stable.notes")
 	var values artifactValues
 	fs.Var(&values, "artifact", "重复传入 platform=path，例如 darwin/arm64=dist/QKA.dmg")
 	if err := fs.Parse(args); err != nil {
@@ -138,7 +139,15 @@ func execute(args []string, out io.Writer) error {
 		return fmt.Errorf("missing required platforms: %s", strings.Join(missing, ","))
 	}
 
-	data, err := generateFeed(versionValue, artifacts)
+	notes := ""
+	if trimmed := strings.TrimSpace(*notesFile); trimmed != "" {
+		raw, err := readFile(trimmed)
+		if err != nil {
+			return fmt.Errorf("read %s: %w", trimmed, err)
+		}
+		notes = string(raw)
+	}
+	data, err := generateFeed(versionValue, notes, artifacts)
 	if err != nil {
 		return err
 	}

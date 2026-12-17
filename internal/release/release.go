@@ -42,14 +42,16 @@ type Feed struct {
 	Stable FeedStable `json:"stable"`
 }
 
-// FeedStable 是稳定版。
+// FeedStable 是稳定版。Notes 是该版本的更新说明（Markdown 原文），客户端
+// 在应用内直接渲染，不再需要跳转网页。
 type FeedStable struct {
 	Version   string         `json:"version"`
+	Notes     string         `json:"notes,omitempty"`
 	Artifacts []FeedArtifact `json:"artifacts"`
 }
 
 // GenerateFeed 生成 feed.json。
-func GenerateFeed(version string, artifacts []Artifact) ([]byte, error) {
+func GenerateFeed(version string, notes string, artifacts []Artifact) ([]byte, error) {
 	var entries []FeedArtifact
 	for _, a := range artifacts {
 		sum := sha256.Sum256(a.Data)
@@ -62,7 +64,7 @@ func GenerateFeed(version string, artifacts []Artifact) ([]byte, error) {
 		})
 	}
 	data, _ := json.MarshalIndent(Feed{Stable: FeedStable{
-		Version: version, Artifacts: entries,
+		Version: version, Notes: notes, Artifacts: entries,
 	}}, "", "  ")
 	return append(data, '\n'), nil
 }
