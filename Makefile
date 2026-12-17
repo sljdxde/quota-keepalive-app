@@ -30,7 +30,7 @@ endif
 .PHONY: build-darwin-arm64 build-darwin-amd64 build-linux build-windows \
 	build-windows-cli release-windows release-macos-arm64 release-macos-amd64 \
 	release-macos release-feed release-all release test vet fmt bench clean-apps \
-	check-mirrors mirror-rank verify-release-notes
+	check-mirrors mirror-rank verify-release-notes memory-macos
 
 build-darwin-arm64:
 	CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -trimpath \
@@ -137,6 +137,12 @@ mirror-rank:
 # 覆盖三点：空闲轮询的 stat 快路径、零变化写库、速度快照指纹。
 bench:
 	go test -run '^$$' -bench . -benchmem ./internal/tokenspeed ./internal/providers ./internal/accounts ./internal/gui
+
+# macOS 内存基线：make memory-macos INTERVAL=5 DURATION=60
+INTERVAL ?= 5
+DURATION ?= 60
+memory-macos:
+	scripts/measure-macos-memory.sh $(INTERVAL) $(DURATION)
 
 fmt:
 	gofmt -w .

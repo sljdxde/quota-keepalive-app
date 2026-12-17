@@ -52,11 +52,63 @@
 WebKit 153.1MB 和按需启动的 Bun 29.9MB；关闭后 WebKit 回落到 80.1MB，
 共回收 72.8MB。关闭窗口仍保留 WebKit，是当前「只隐藏、不销毁」策略的代价。
 
+## 2026-12-14 至 15 日的窗口内存优化
+
+同一台机器上用当前安装版复测，两个 WebContent、GPU、Networking、Bun 和
+主进程合计约 564MiB。拆分为 WebKit 约 399MiB、主进程约 142MiB、Bun
+约 23MiB。12 月 15 日再次采样，已安装版本两次合计均约 556 MiB，其中
+WebKit 约 441 MiB（79%）、主进程约 93 MiB、Bun 约 22 MiB。
+
+| 改动 | 实现位置 | 效果 |
+| --- | --- | --- |
+| 周期性速度和账号更新按窗口派发 | `internal/gui/app.go` | 窗口全隐藏时跳过速度快照指纹和窗口派发。设置保存后的即时通知仍保留 |
+| 速度页按页签订阅详情 | `internal/gui/app.go`、`main.html`、`panel.js` | 仅详情需要完整指纹。轻量事件含 7 个字段，含面板角标需要的生成中 Agent 数 |
+| 删除被取代的旧速度页标记与样式 | `internal/gui/frontend/main.html` | 旧版整块移除（约 1300 行），不再解析和建节点；留下永远不会匹配的 CSS 也一并清掉 |
+| 速度页、设置、日志、宠物按需初始化 | `internal/gui/frontend/main.html`、`panel.js` | 首屏不再为未访问页面建立图表、WebGL 和日志 DOM |
+| 3D 查看器隐藏 30 秒后释放 | `main.html`、`panel.js`、`petmini.html`、`pokemon-3d.js` | 停帧后进一步释放 WebGL 上下文、模型、材质与纹理 |
+| 速度页和面板延迟回收 | `main.html`、`panel.js`、`orb-agent-speed.js` | 离开或隐藏 30 秒后释放动态内容。速度页保留周期、单位和筛选条件 |
+| 排行榜、来源表按需渲染 | `speed-usage.js` | 打开时才生成 500 人模拟榜和最多 100 个头像，关闭后清空。热力图共享三个事件处理函数 |
+| 折叠列表按需创建 | `main.html`、`panel.js` | 首次展开时才创建停用供应商行或账号卡，组头保留额度汇总 |
+| 新增数据源复用同一条扫描节流 | `internal/tokenspeed/auxsource.go`、`copilot.go`、`t3.go` | 整文件 JSON 来源与 SQLite 来源都按 `WalkInterval` 节流；两次重扫之间只对已知文件做一次 stat。本机实测单轮轮询 0.15ms（最慢 0.42ms），T3 投影表查询 1.7ms |
+
+12 月 14 日阶段性开发版使用独立配置目录和临时 launchd 服务隔离资源组。
+仅菜单栏常驻约 43-56 MiB，其他场景如下。
+
+- 主窗口普通页：稳定约 116-132MiB；
+- 主窗口速度页与面板同时使用：稳定约 215-250MiB，图表首次绘制峰值更高；
+- 两者隐藏并等待 30 秒回收动态 DOM 后：不含供应商 Bun 为 177-192MiB；
+- 加载安装包自带 13 个供应商插件后，Bun 增加约 25-27MiB，隐藏后仍约
+  260-280MiB；隔离实验导航到 `about:blank` 后约 246-252MiB。
+
+这些样本采集时的账号、窗口历史和运行时长不同，不能据此推算优化百分比。
+12 月 15 日又恢复了当前速度页的动态球，修正可见页误回收，增加折叠列表和
+弹窗懒加载。最终构建未做同场景整组采样。实验用的自动打开、隐藏和导航到
+`about:blank` 的调试入口已从代码中移除。
+
+Apple M4 上针对相同快照运行
+`go test -run '^$' -bench 'BenchmarkTokenSpeed(Signature|LivePublication)$' -benchmem ./internal/gui`，
+完整 JSON 指纹约 25,247 B/次，轻量字段去重 0 B/次。该指标只统计比较步骤，
+不包括获取快照、窗口列表、事件发送和 WebKit 的内存。
+
+用以下命令采样。比较时固定配置、插件与账号，分别记录仅菜单栏、主窗口速度页
+和面板打开、两窗隐藏超过 30 秒后的稳定区间。保持同样的运行时长和访问顺序，
+再重复开关窗口，观察隐藏后的基线是否持续上升。
+
+```sh
+make memory-macos INTERVAL=5 DURATION=60
+# 同时运行多个实例时指定目标进程，替换为实际 PID
+QKA_PID=12345 scripts/measure-macos-memory.sh 5 60
+```
+
+仍需单独决策的高风险项：窗口隐藏十分钟后卸载页面或销毁窗口，以及 Bun
+空闲回收。前者会改变窗口恢复语义，后者涉及登录、签到与凭据同步，未确认
+前不默认启用。
+
 ## 量化后判定「不值得做」
 
 | 项 | 实测 | 结论 |
 | --- | --- | --- |
-| 快照 `json.Marshal` 换廉价指纹 | 17.3µs / 次，每 500ms 一次 = 单核 0.003% | 不做 |
+| 详情快照 `json.Marshal` 换廉价指纹 | 17.3µs / 次，每 500ms 一次 = 单核 0.003% | 详情保留完整指纹 |
 | 状态投影 | 239µs / 10s = 0.002% | 不做 |
 | stat 快路径本身开销 | 67µs / 2s = 0.003% | 已实现，成本可忽略 |
 
@@ -90,6 +142,8 @@ go test ./... # 含性能回归用例（见下）
 - `internal/gui/font_embed_test.go`：字体已 embed、字体栈首位是内置字体
 - `internal/gui/frontend-js-tests/orb-agent-speed.test.mjs`：静止判定
 - `internal/gui/frontend-js-tests/lazy-3d.test.mjs`：3D 不静态 import
+- `internal/gui/frontend-js-tests/speed-memory.test.mjs`：折叠组按需创建、弹窗回收与速度页计时器
+- `internal/gui/token_speed_publish_test.go`：窗口可见性、轻量与详情快照分别去重
 
 CI 额外校验：`scripts/subset-font.py --check` 确认字体子集覆盖界面全部用字
 （见 `.github/workflows/macos.yml`）。
@@ -97,6 +151,7 @@ CI 额外校验：`scripts/subset-font.py --check` 确认字体子集覆盖界�
 ## 测量边界
 
 - 未跑 `powermetrics`（需 sudo）：本文件的 CPU% 是用户态时间占比，**不等于功耗**。
-- 未跑 `footprint -p`：WebKit 的 WebContent/GPU/Networking 是共享 XPC 服务，
-  无法精确归属，真实占用高于主进程数字。
+- 12 月采样使用 `footprint -p`，每轮按资源组重新匹配 WebKit 和 Bun，排除
+  Summary 汇总行，CSV 单位为 MiB。共用资源组时可能计入其他应用的进程，
+  独立资源组以外的进程也可能漏计。早期仅主进程的数字与此口径不同。
 - **Windows 无真机数据**：内存与首启耗时在拿到真机采样前不要对外承诺数字。
