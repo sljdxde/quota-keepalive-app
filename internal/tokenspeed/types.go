@@ -18,7 +18,12 @@ const (
 	// 3 秒过于苛刻：一次回答刚结束、用户抬头看表就已经归零，界面上表现为
 	// 「明明刚跑完却没有速度」。UI 文案本来就写着「显示最近一次可靠响应速度」，
 	// 因此保留 15 秒，既不会把陈旧数据当实时，也不会一闪就没。
-	liveWindow       = 15 * time.Second
+	liveWindow = 15 * time.Second
+	// toolSpeedHold 是「工具执行中」保留实测速率的时间上限。工具跑起来
+	// （bash 长时间命令、构建、MCP 调用）确实没有 token，但会话在忙，数字
+	// 归零会让人以为监控坏了；因此保留最后一次实测值。上限用来兜住中断
+	// 的会话：轮次已被取消、工具结果再也不会落盘时，不能永远挂着旧数字。
+	toolSpeedHold    = 10 * time.Minute
 	recentReference  = 10 * time.Minute
 	recentCount      = 3
 	fallback         = 30 * time.Minute
@@ -249,7 +254,7 @@ type SessionSnapshot struct {
 // DefaultConfig discovers local coding-agent transcript roots.
 func DefaultConfig() Config {
 	home, _ := os.UserHomeDir()
-	roots := make([]Root, 0, 8)
+	roots := make([]Root, 0, 24)
 	seen := make(map[string]struct{})
 	// 调用方只会传入非空 Join 结果；唯一需要防御的是同一路径被两个来源
 	// 注册（例如 QODER_CONFIG_DIR 与 QODERCN_CONFIG_DIR 指向同一目录）。
@@ -260,41 +265,25 @@ func DefaultConfig() Config {
 		seen[path] = struct{}{}
 		roots = append(roots, Root{Source: source, Path: path})
 	}
-	if root := os.Getenv("CODEX_HOME"); root != "" {
-		add("codex", filepath.Join(root, "sessions"))
-	} else if home != "" {
-		add("codex", filepath.Join(home, ".codex", "sessions"))
+	// XDG 风格的 X_HOME/CONFIG_DIR 环境变量只覆盖基目录；未设置时回退
+	// ~/.<dirname>，再拼子路径注册。
+	addHome := func(source, env, dirname string, sub ...string) {
+		base := os.Getenv(env)
+		if base == "" && home != "" {
+			base = filepath.Join(home, dirname)
+		}
+		if base == "" {
+			return
+		}
+		add(source, filepath.Join(append([]string{base}, sub...)...))
 	}
-	if root := os.Getenv("CLAUDE_CONFIG_DIR"); root != "" {
-		add("claude", filepath.Join(root, "projects"))
-	} else if home != "" {
-		add("claude", filepath.Join(home, ".claude", "projects"))
-	}
-	if root := os.Getenv("QODER_CONFIG_DIR"); root != "" {
-		add("qoder", filepath.Join(root, "projects"))
-	} else if home != "" {
-		add("qoder", filepath.Join(home, ".qoder", "projects"))
-	}
-	if root := os.Getenv("QODERCN_CONFIG_DIR"); root != "" {
-		add("qoder-cn", filepath.Join(root, "projects"))
-	} else if home != "" {
-		add("qoder-cn", filepath.Join(home, ".qoder-cn", "projects"))
-	}
-	if root := os.Getenv("WORKBUDDY_CONFIG_DIR"); root != "" {
-		add("workbuddy", filepath.Join(root, "projects"))
-	} else if home != "" {
-		add("workbuddy", filepath.Join(home, ".workbuddy", "projects"))
-	}
-	if root := os.Getenv("CODEBUDDY_CONFIG_DIR"); root != "" {
-		add("codebuddy", filepath.Join(root, "projects"))
-	} else if home != "" {
-		add("codebuddy", filepath.Join(home, ".codebuddy", "projects"))
-	}
-	if root := os.Getenv("DSH_HOME"); root != "" {
-		add("dsh", filepath.Join(root, "sessions"))
-	} else if home != "" {
-		add("dsh", filepath.Join(home, ".dsh", "sessions"))
-	}
+	addHome("codex", "CODEX_HOME", ".codex", "sessions")
+	addHome("claude", "CLAUDE_CONFIG_DIR", ".claude", "projects")
+	addHome("qoder", "QODER_CONFIG_DIR", ".qoder", "projects")
+	addHome("qoder-cn", "QODERCN_CONFIG_DIR", ".qoder-cn", "projects")
+	addHome("workbuddy", "WORKBUDDY_CONFIG_DIR", ".workbuddy", "projects")
+	addHome("codebuddy", "CODEBUDDY_CONFIG_DIR", ".codebuddy", "projects")
+	addHome("dsh", "DSH_HOME", ".dsh", "sessions")
 	if home != "" {
 		add("zcode", filepath.Join(home, ".zcode", "cli", "db", "db.sqlite"))
 	}
@@ -305,6 +294,29 @@ func DefaultConfig() Config {
 	if dataHome != "" {
 		add("opencode", filepath.Join(dataHome, "opencode", "opencode.db"))
 	}
+	// pi / Prime Agent / oh-my-pi 共用同一种会话格式；pi 另有官方环境变量
+	// PI_CODING_AGENT_DIR / PI_CODING_AGENT_SESSION_DIR。
+	if sessionDir := os.Getenv("PI_CODING_AGENT_SESSION_DIR"); sessionDir != "" {
+		add("pi", sessionDir)
+	} else {
+		agentDir := os.Getenv("PI_CODING_AGENT_DIR")
+		if agentDir == "" && home != "" {
+			agentDir = filepath.Join(home, ".pi", "agent")
+		}
+		if agentDir != "" {
+			add("pi", filepath.Join(agentDir, "sessions"))
+		}
+	}
+	addHome("prime", "PRIME_AGENT_HOME", ".prime", "agent", "sessions")
+	addHome("omp", "OMP_HOME", ".omp", "agent", "sessions")
+	addHome("gemini", "GEMINI_HOME", ".gemini", "tmp")
+	addHome("antigravity", "GEMINI_HOME", ".gemini", "antigravity", "brain")
+	addHome("antigravity", "GEMINI_HOME", ".gemini", "antigravity-ide", "brain")
+	addHome("antigravity", "GEMINI_HOME", ".gemini", "antigravity-cli", "brain")
+	addHome("qwen", "QWEN_HOME", ".qwen", "tmp")
+	addHome("iflow", "IFLOW_HOME", ".iflow", "tmp")
+	addHome("copilot", "COPILOT_HOME", ".copilot", "session-store.db")
+	addHome("t3code", "T3_HOME", ".t3", "userdata", "statev2.sqlite")
 	return Config{
 		Roots:            roots,
 		PollInterval:     750 * time.Millisecond,
@@ -546,6 +558,24 @@ func sourceLabel(source string) string {
 		return "ZCode"
 	case "dsh":
 		return "DeepSeek Harness"
+	case "pi":
+		return "Pi"
+	case "prime":
+		return "Prime Agent"
+	case "omp":
+		return "oh-my-pi"
+	case "t3code":
+		return "T3 Code"
+	case "gemini":
+		return "Gemini CLI"
+	case "qwen":
+		return "Qwen Code"
+	case "iflow":
+		return "iFlow"
+	case "antigravity":
+		return "Antigravity"
+	case "copilot":
+		return "GitHub Copilot"
 	default:
 		return source
 	}

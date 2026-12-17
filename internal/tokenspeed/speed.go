@@ -39,16 +39,16 @@ func lessSessionRow(a, b sessionRow) bool {
 	return a.view.ID < b.view.ID
 }
 
-func (s *Service) ingest(source, fileID string, state *fileState, line []byte) {
-	switch source {
+func (s *Service) ingest(parseSource, source, fileID string, state *fileState, line []byte) {
+	switch parseSource {
 	case "codex":
-		s.ingestCodex(fileID, state, line)
-	case "claude":
-		s.ingestClaudeSource(source, fileID, state, line)
-	case "qoder", "qoder-cn":
+		s.ingestCodex(source, fileID, state, line)
+	case "claude", "qoder", "qoder-cn":
 		s.ingestClaudeSource(source, fileID, state, line)
 	case "workbuddy", "codebuddy":
 		s.ingestWorkBuddy(source, fileID, state, line)
+	case "pi", "prime", "omp":
+		s.ingestPi(source, fileID, state, line)
 	}
 }
 
@@ -92,6 +92,15 @@ func responseRate(response timedResponse) (liveRate, bool) {
 		total:  output + input,
 		endMS:  response.endMS,
 	}, true
+}
+
+// recordNativeSource 返回解析器原生来源；旧记录没有 nativeSource 时回退到
+// source，保证历史行为不变。
+func recordNativeSource(record responseRecord) string {
+	if record.nativeSource != "" {
+		return record.nativeSource
+	}
+	return record.source
 }
 
 func responseMeasure(response timedResponse) (tokens, windowMS, overallMS int64) {
@@ -143,7 +152,7 @@ func decodedResponse(record responseRecord) (tokens, windowMS int64) {
 			thinkPace*record.usage.reasoning*windowMS {
 		return 0, 0
 	}
-	if record.source == "codex" &&
+	if recordNativeSource(record) == "codex" &&
 		(windowMS < codexWindowMS || tokens < codexBodyTokens) {
 		return 0, 0
 	}
@@ -165,7 +174,7 @@ func floorResponse(record responseRecord, overallMS int64) (tokens, windowMS int
 	if record.noMeasuredRate || overallMS <= 0 || record.usage.output <= 0 {
 		return 0, 0
 	}
-	if record.source == "codex" && record.usage.reasoning > 0 &&
+	if recordNativeSource(record) == "codex" && record.usage.reasoning > 0 &&
 		record.hasDecodeStart && record.decodeStartMS > 0 {
 		answer := record.usage.output - record.usage.reasoning
 		if answer >= codexBodyTokens {
@@ -325,8 +334,8 @@ func (s *Service) computeSnapshot(now time.Time) Snapshot {
 		if agentID == "" {
 			continue
 		}
-		rememberMeta(agentID, state.source, state.model, state.lastLineMS)
-		if state.jobOpen > 0 {
+		rememberMeta(agentID, stateDisplaySource(state), state.model, state.lastLineMS)
+		if state.jobOpen > 0 || piToolsRunning(state, nowMS) {
 			busyByAgent[agentID] = true
 		}
 		if !state.active || state.lastLineMS == 0 ||
@@ -347,9 +356,9 @@ func (s *Service) computeSnapshot(now time.Time) Snapshot {
 			continue
 		}
 		generatingAgents++
-		generatingBySource[state.source]++
+		generatingBySource[stateDisplaySource(state)]++
 		generatingByAgent[agentID] = true
-		estimateInFlight(agentID, state.source, state.model, start)
+		estimateInFlight(agentID, stateDisplaySource(state), state.model, start)
 		rememberActive(agentID, state.lastLineMS)
 	}
 
@@ -396,15 +405,19 @@ func (s *Service) computeSnapshot(now time.Time) Snapshot {
 	// 反馈「速度经常是 0」）。对「最近仍有活动」的 agent，保留它最后一条响应
 	// 结束时刻按同一 3 秒窗口算出的速率，并与实时值取较大者：数字只在新的实测
 	// 响应结束时更新，不在两次响应之间断崖式掉到 0。普通闲置只保留 15 秒，
-	// 让 agent 停下后数字尽快回落；工具执行期间（jobOpen）一直保留最后一次
-	// 实测值。实时值更大时（流式来源正在生成）仍用实时值，保持灵敏。
+	// 让 agent 停下后数字尽快回落；工具执行期间（DSH 的 jobOpen、pi 的 tools
+	// 阶段）一直保留最后一次实测值。实时值更大时（流式来源正在生成）仍用实时
+	// 值，保持灵敏。
+	// 保留出来的值不是窗口内实测到的 token，因此计入 estimated，让
+	// EstimatedShare 能如实说明「这一刻的数字是估算/保留，不是实测」。
+	heldTokens := 0.0
 	for agentID, endMS := range lastResponseEndByAgent {
 		if endMS <= 0 {
 			continue
 		}
 		// 普通闲置只保留 liveWindow（15 秒，与旧版一致），让 agent 真正停下
-		// 后数字尽快回落；工具执行期间（jobOpen）没有 token，但会话在忙，
-		// 保留到最后一次实测值，直到任务结束。
+		// 后数字尽快回落；工具执行期间没有 token，但会话在忙，保留到最后一次
+		// 实测值，直到任务结束（pi 侧另有 toolSpeedHold 兜底中断的轮次）。
 		if !busyByAgent[agentID] && nowMS-endMS > liveWindow.Milliseconds() {
 			continue
 		}
@@ -414,6 +427,7 @@ func (s *Service) computeSnapshot(now time.Time) Snapshot {
 		}
 		if current, ok := ratesByAgent[agentID]; ok {
 			if heldOutput > current.output {
+				heldTokens += (heldOutput - current.output) * liveRateWindow.Seconds()
 				current.output = heldOutput
 			}
 			if heldTotal > current.total {
@@ -423,6 +437,7 @@ func (s *Service) computeSnapshot(now time.Time) Snapshot {
 			continue
 		}
 		meta := agentMeta[agentID]
+		heldTokens += heldOutput * liveRateWindow.Seconds()
 		ratesByAgent[agentID] = liveRate{
 			source: meta.source,
 			model:  meta.model,
@@ -430,6 +445,10 @@ func (s *Service) computeSnapshot(now time.Time) Snapshot {
 			total:  heldTotal,
 			endMS:  endMS,
 		}
+	}
+	if heldTokens > 0 {
+		contributedTokens += heldTokens
+		estimatedTokens += heldTokens
 	}
 	estimatedShare := 0.0
 	if contributedTokens > 0 {
@@ -583,8 +602,8 @@ func (s *Service) computeSnapshot(now time.Time) Snapshot {
 				ID:          sessionID(agentID),
 				Project:     project,
 				Label:       s.sessionLabel(agentID, project, state.model),
-				Source:      state.source,
-				SourceLabel: sourceLabel(state.source),
+				Source:      stateDisplaySource(state),
+				SourceLabel: sourceLabel(stateDisplaySource(state)),
 				Model:       state.model,
 			},
 			lastMS: state.lastLineMS,

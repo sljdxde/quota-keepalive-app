@@ -108,7 +108,7 @@ func (s *Service) ingestClaudeAssistant(source, fileID string, state *fileState,
 	if key == "" {
 		return
 	}
-	recordKey := source + ":" + key
+	recordKey := firstNonEmpty(state.source, source) + ":" + key
 	claim := s.claim(recordKey, fileID)
 	if claim == dedupOtherFile {
 		return
@@ -129,6 +129,7 @@ func (s *Service) ingestClaudeAssistant(source, fileID string, state *fileState,
 		record = responseRecord{
 			key:            internalKey,
 			source:         source,
+			nativeSource:   firstNonEmpty(state.source, "claude"),
 			agentID:        fileID,
 			model:          message.Model,
 			startMS:        state.pendingMS,

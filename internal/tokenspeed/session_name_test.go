@@ -26,7 +26,7 @@ func TestCodexSessionMetaCwdBecomesProjectName(t *testing.T) {
 		},
 	}
 	raw, _ := json.Marshal(meta)
-	service.ingestCodex(path, state, raw)
+	service.ingestCodex("codex", path, state, raw)
 
 	if state.project != "quota-keepalive-agent" {
 		t.Fatalf("state.project = %q, want quota-keepalive-agent", state.project)
@@ -43,7 +43,7 @@ func TestCodexSessionMetaCwdBecomesProjectName(t *testing.T) {
 		"payload":   map[string]any{"id": "thread-2", "cwd": "/"},
 	}
 	raw2, _ := json.Marshal(second)
-	service.ingestCodex("other", other, raw2)
+	service.ingestCodex("codex", "other", other, raw2)
 	if other.project != "" {
 		t.Fatalf("根目录 cwd 不应产生项目名，实际 %q", other.project)
 	}

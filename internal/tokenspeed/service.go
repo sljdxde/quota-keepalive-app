@@ -26,8 +26,12 @@ type usage struct {
 }
 
 type responseRecord struct {
-	key            string
-	source         string
+	key    string
+	source string
+	// nativeSource 是解析器原生的来源（codex / claude / pi ...）。T3 Code
+	// 线程可以被重标成 t3code 来源，但速度算法仍要知道原生格式（例如
+	// Codex 的 token_usage_record 有独立的窗口规则）。
+	nativeSource   string
 	agentID        string
 	model          string
 	startMS        int64
@@ -48,19 +52,27 @@ type responseRecord struct {
 }
 
 type fileState struct {
-	source  string
-	agentID string
-	offset  int64
+	// source 是发现该文件的根来源（用于选择解析器）；displaySource 是展示
+	// 来源，可能因为 T3 Code 线程归属被重标为 t3code。
+	source        string
+	displaySource string
+	agentID       string
+	offset        int64
 	// size/modNS 记录上次读完时的文件大小与 mtime：下一轮发现文件没变化时
 	// 直接跳过 open/seek/read（Windows 上每次 open 都要付一次杀软扫描成本）。
-	size          int64
-	modNS         int64
-	createdMS     int64
-	subagentOrd   *int64
-	pendingMS     int64
-	hasPending    bool
-	inFlightMS    int64
-	active        bool
+	size        int64
+	modNS       int64
+	createdMS   int64
+	subagentOrd *int64
+	pendingMS   int64
+	hasPending  bool
+	inFlightMS  int64
+	active      bool
+	// toolsRunning 表示模型已停止输出、正在等工具结果（pi 系列会话的 tools
+	// 阶段）：这段时间没有 token 产出，但会话仍在忙，保留速率不应过期。
+	toolsRunning bool
+	toolsSinceMS int64
+	// streaming 表示流式来源正在写一条响应（尚未落盘）。
 	streaming     bool
 	firstOutputMS int64
 	firstTextMS   int64
@@ -160,8 +172,21 @@ type Service struct {
 	todayBySource      map[string]usage
 	todayByModel       map[string]int64
 	todayModelByRecord map[string]string
-	availableSources   map[string]bool
-	opencode           map[string]*opencodeSourceState
+	// todaySourceByRecord 记录每条响应上次计入的来源；T3 Code 线程在应用
+	// 启动后才被识别时，来源会从原生 agent 迁移到 t3code，今日分来源统计
+	// 需要把旧贡献从原来源移走，而不是叠加成两份。
+	todaySourceByRecord map[string]string
+	availableSources    map[string]bool
+	opencode            map[string]*opencodeSourceState
+	// t3Paths/t3Threads 是 T3 Code 线程到原生会话路径/ID 的映射（只读
+	// SQLite 投影表，不含消息正文），用于把 T3 Code 驱动的 pi/Codex/Claude
+	// 会话重标成 t3code 并采用 T3 的线程标题。
+	t3Paths   map[string]t3SessionMeta
+	t3Threads map[string]t3SessionMeta
+	t3        map[string]*t3SourceState
+	copilot   map[string]*copilotSourceState
+	// aux 保存 Gemini/Antigravity 这类整文件 JSON 来源的文件清单与变更指纹。
+	aux map[string]*auxSourceState
 	// projectByAgent 记住每个 agent 的项目名，供会话行展示（不使用提示词内容）。
 	projectByAgent map[string]string
 	// sessionParent / sessionTitles 来自 DSH 会话自身的元数据事件：
@@ -212,23 +237,29 @@ func New(cfg Config) *Service {
 	now := cfg.Now()
 	todayDate := beijingDay(now)
 	return &Service{
-		cfg:                cfg,
-		files:              make(map[string]*fileState),
-		records:            make(map[string]responseRecord),
-		finalSeen:          make(map[string]bool),
-		deduper:            make(map[string]string),
-		titleTheme:         TitleThemeVehicles,
-		todayDate:          todayDate,
-		todayContributions: make(map[string]usage),
-		todayBySource:      make(map[string]usage),
-		todayByModel:       make(map[string]int64),
-		todayModelByRecord: make(map[string]string),
-		availableSources:   make(map[string]bool),
-		projectByAgent:     make(map[string]string),
-		sessionParent:      make(map[string]string),
-		sessionTitles:      make(map[string]string),
-		opencode:           make(map[string]*opencodeSourceState),
-		dsh:                make(map[string]*dshFileState),
+		cfg:                 cfg,
+		files:               make(map[string]*fileState),
+		records:             make(map[string]responseRecord),
+		finalSeen:           make(map[string]bool),
+		deduper:             make(map[string]string),
+		titleTheme:          TitleThemeVehicles,
+		todayDate:           todayDate,
+		todayContributions:  make(map[string]usage),
+		todayBySource:       make(map[string]usage),
+		todayByModel:        make(map[string]int64),
+		todayModelByRecord:  make(map[string]string),
+		todaySourceByRecord: make(map[string]string),
+		availableSources:    make(map[string]bool),
+		t3Paths:             make(map[string]t3SessionMeta),
+		t3Threads:           make(map[string]t3SessionMeta),
+		t3:                  make(map[string]*t3SourceState),
+		copilot:             make(map[string]*copilotSourceState),
+		aux:                 make(map[string]*auxSourceState),
+		projectByAgent:      make(map[string]string),
+		sessionParent:       make(map[string]string),
+		sessionTitles:       make(map[string]string),
+		opencode:            make(map[string]*opencodeSourceState),
+		dsh:                 make(map[string]*dshFileState),
 		snapshot: Snapshot{
 			TitleTheme:     TitleThemeLabel(TitleThemeVehicles),
 			TitleThemeID:   TitleThemeVehicles,
@@ -542,10 +573,18 @@ func (s *Service) pollLocked(ctx context.Context) {
 
 	now := s.cfg.Now()
 	s.ensureToday(now)
+	// availableSources 每轮先清空，再由各发现/读取器按「本机是否存在该
+	// 数据源」重新填。T3 Code 的线程映射必须先读：随后扫描 pi/Codex/Claude
+	// 时才能直接把 T3 驱动的会话记到 t3code 来源，避免来源中途切换。
+	s.availableSources = make(map[string]bool)
+	s.readT3Sources(ctx, now)
 	s.discoverAndRead(ctx, now)
 	s.readBackfills(ctx)
 	s.readOpenCodeSources(ctx, now)
 	s.readDSHSources(ctx, now)
+	s.readGeminiSources(ctx, now)
+	s.readAntigravitySources(ctx, now)
+	s.readCopilotSources(ctx, now)
 	if ctx.Err() != nil {
 		// 已取消：不发布半成品快照，进程正在退出。
 		return
@@ -556,14 +595,13 @@ func (s *Service) pollLocked(ctx context.Context) {
 
 func (s *Service) discoverAndRead(ctx context.Context, now time.Time) {
 	seen := make(map[string]struct{})
-	s.availableSources = make(map[string]bool)
 	dayStart := beijingDayStart(now)
 	// 目录树重扫是轮询里最贵的一步（Windows 上尤其明显），按 WalkInterval
 	// 节流；两次重扫之间只对已发现的文件做增量读取，新文件最多延迟一个
 	// WalkInterval 出现。
 	walk := s.walkDue(now)
 	for _, root := range s.cfg.Roots {
-		if root.Source == "opencode" || root.Source == "dsh" {
+		if specializesReading(root.Source) {
 			continue
 		}
 		info, err := os.Stat(root.Path)
@@ -652,10 +690,22 @@ func (s *Service) readFile(path, source string, now time.Time) {
 	state := s.files[path]
 	fresh := state == nil
 	if fresh || info.Size() < state.offset {
-		state = &fileState{source: source, agentID: path,
-			project: projectName(source, path)}
+		state = &fileState{source: source, displaySource: s.effectiveSource(source, path),
+			agentID: path, project: projectName(source, path)}
 		s.files[path] = state
 		fresh = true
+	}
+	if state.displaySource == "" {
+		state.displaySource = s.effectiveSource(source, path)
+	}
+	if meta, ok := s.t3MetaFor(source, path); ok {
+		if meta.Title != "" {
+			s.sessionTitles[path] = meta.Title
+		}
+		if meta.Project != "" {
+			state.project = meta.Project
+			s.projectByAgent[path] = meta.Project
+		}
 	}
 	// 无论下面是否真正读到数据，都记下这次看到的大小/mtime：下轮快路径
 	// 依据它们跳过没有变化的文件。
@@ -678,7 +728,7 @@ func (s *Service) readFile(path, source string, now time.Time) {
 		// 完成后收敛。
 		state.backfill = &backfillState{
 			end:   offset,
-			state: &fileState{source: source, agentID: path},
+			state: &fileState{source: source, displaySource: state.displaySource, agentID: path},
 		}
 	}
 	if _, err := file.Seek(offset, io.SeekStart); err != nil {
@@ -698,7 +748,7 @@ func (s *Service) readFile(path, source string, now time.Time) {
 	}
 	data = data[:n]
 	consumed, skippedOverlong := processLines(data, func(line []byte) {
-		s.ingest(source, path, state, line)
+		s.ingest(source, state.displaySource, path, state, line)
 	})
 	state.offset += int64(consumed)
 	if skippedOverlong > 0 {
@@ -810,7 +860,7 @@ func (s *Service) readBackfill(path string, state *fileState, budget int64) int6
 	if index := bytes.LastIndexByte(data, '\n'); index >= 0 {
 		consumed = int64(index + 1)
 		processLines(data[:consumed], func(line []byte) {
-			s.ingest(state.source, path, backfill.state, line)
+			s.ingest(backfill.state.source, backfill.state.displaySource, path, backfill.state, line)
 		})
 	} else {
 		// 整块都没有换行：按超长行跳过，保证补读一定前进。
@@ -873,6 +923,7 @@ func (s *Service) ensureToday(now time.Time) {
 	s.todayBySource = make(map[string]usage)
 	s.todayByModel = make(map[string]int64)
 	s.todayModelByRecord = make(map[string]string)
+	s.todaySourceByRecord = make(map[string]string)
 }
 
 func (s *Service) trackTodayUsage(record responseRecord) {
@@ -886,16 +937,12 @@ func (s *Service) trackTodayUsage(record responseRecord) {
 		model = "未知模型"
 	}
 	previousModel := s.todayModelByRecord[record.key]
-	if contribution == previous {
-		if previousModel == model {
-			return
-		}
-		if previousModel != "" {
-			s.todayByModel[previousModel] = maxInt64(
-				0, s.todayByModel[previousModel]-previous.total)
-		}
-		s.todayByModel[model] += contribution.total
-		s.todayModelByRecord[record.key] = model
+	source := record.source
+	if source == "" {
+		source = "unknown"
+	}
+	previousSource := s.todaySourceByRecord[record.key]
+	if contribution == previous && previousModel == model && previousSource == source {
 		return
 	}
 	s.todayContributions[record.key] = contribution
@@ -916,15 +963,24 @@ func (s *Service) trackTodayUsage(record responseRecord) {
 	s.todayTotal += delta.total
 	s.todayOutput += delta.output
 	s.todayInput += delta.input
-	source := record.source
-	if source == "" {
-		source = "unknown"
+
+	// 来源迁移（例如 T3 Code 线程被重新识别）：先把旧来源的整份贡献移走，
+	// 再把新来源补到当前贡献。若只是同一来源的正常追加，则只加 delta。
+	if previousSource != "" && previousSource != source {
+		old := s.todayBySource[previousSource]
+		s.todayBySource[previousSource] = subtractNonNegative(old, previous)
+		total := s.todayBySource[source]
+		total.input += contribution.input
+		total.output += contribution.output
+		total.total += contribution.total
+		s.todayBySource[source] = total
+	} else {
+		total := s.todayBySource[source]
+		total.input += delta.input
+		total.output += delta.output
+		total.total += delta.total
+		s.todayBySource[source] = total
 	}
-	total := s.todayBySource[source]
-	total.input += delta.input
-	total.output += delta.output
-	total.total += delta.total
-	s.todayBySource[source] = total
 	if previousModel == model {
 		s.todayByModel[model] += delta.total
 	} else {
@@ -935,6 +991,7 @@ func (s *Service) trackTodayUsage(record responseRecord) {
 		s.todayByModel[model] += contribution.total
 	}
 	s.todayModelByRecord[record.key] = model
+	s.todaySourceByRecord[record.key] = source
 }
 
 func nonNegativeUsage(value usage) usage {

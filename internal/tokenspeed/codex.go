@@ -42,7 +42,7 @@ type codexTokenInfo struct {
 	LastTokenUsage  *codexUsage `json:"last_token_usage"`
 }
 
-func (s *Service) ingestCodex(fileID string, state *fileState, line []byte) {
+func (s *Service) ingestCodex(source, fileID string, state *fileState, line []byte) {
 	var envelope codexEnvelope
 	if json.Unmarshal(line, &envelope) != nil {
 		return
@@ -101,7 +101,8 @@ func (s *Service) ingestCodex(fileID string, state *fileState, line []byte) {
 			}
 			record := responseRecord{
 				key:            "codex:" + key,
-				source:         "codex",
+				source:         source,
+				nativeSource:   "codex",
 				agentID:        fileID,
 				model:          state.model,
 				startMS:        state.pendingMS,
@@ -131,7 +132,7 @@ func (s *Service) ingestCodex(fileID string, state *fileState, line []byte) {
 		case "task_started", "user_message":
 			codexInput(state, ts)
 		case "token_count":
-			s.ingestCodexLegacy(fileID, state, ts, envelope.Payload.Info)
+			s.ingestCodexLegacy(source, fileID, state, ts, envelope.Payload.Info)
 		case "task_complete", "turn_aborted":
 			state.active = false
 			state.streaming = false
@@ -189,7 +190,7 @@ func codexOutput(state *fileState, ts int64, text, reasoning bool) {
 	}
 }
 
-func (s *Service) ingestCodexLegacy(fileID string, state *fileState, ts int64, info *codexTokenInfo) {
+func (s *Service) ingestCodexLegacy(source, fileID string, state *fileState, ts int64, info *codexTokenInfo) {
 	if state.modernUsage {
 		if state.streaming {
 			state.active = false
@@ -228,7 +229,8 @@ func (s *Service) ingestCodexLegacy(fileID string, state *fileState, ts int64, i
 	}
 	s.upsertRecord(responseRecord{
 		key:            key,
-		source:         "codex",
+		source:         source,
+		nativeSource:   "codex",
 		agentID:        fileID,
 		model:          state.model,
 		startMS:        state.pendingMS,

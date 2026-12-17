@@ -122,6 +122,7 @@ func (s *Service) ingestWorkBuddy(source, fileID string, state *fileState, line 
 		record = responseRecord{
 			key:            recordKey,
 			source:         source,
+			nativeSource:   firstNonEmpty(state.source, "workbuddy"),
 			agentID:        fileID,
 			model:          firstNonEmpty(envelope.ProviderData.Model, envelope.ProviderData.RequestModel),
 			startMS:        startMS,

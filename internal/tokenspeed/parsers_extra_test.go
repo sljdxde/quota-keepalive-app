@@ -180,12 +180,12 @@ func TestClaudeHelpers(t *testing.T) {
 func TestCodexIngestIgnoredAndStateBranches(t *testing.T) {
 	service := New(Config{})
 	state := &fileState{}
-	service.ingestCodex("codex.jsonl", state, []byte("{"))
-	service.ingestCodex("codex.jsonl", state, mustJSON(map[string]any{
+	service.ingestCodex("codex", "codex.jsonl", state, []byte("{"))
+	service.ingestCodex("codex", "codex.jsonl", state, mustJSON(map[string]any{
 		"type": "turn_context", "timestamp": "bad",
 	}))
 
-	service.ingestCodex("codex.jsonl", state, mustJSON(map[string]any{
+	service.ingestCodex("codex", "codex.jsonl", state, mustJSON(map[string]any{
 		"timestamp": ts(time.Unix(100, 0)),
 		"type":      "session_meta",
 		"payload": map[string]any{
@@ -196,7 +196,7 @@ func TestCodexIngestIgnoredAndStateBranches(t *testing.T) {
 	if state.subagentOrd == nil || *state.subagentOrd != 5 || state.model != "gpt" {
 		t.Fatalf("session meta = %+v", state)
 	}
-	service.ingestCodex("codex.jsonl", state, mustJSON(map[string]any{
+	service.ingestCodex("codex", "codex.jsonl", state, mustJSON(map[string]any{
 		"timestamp": ts(time.Unix(101, 0)),
 		"type":      "session_meta",
 		"payload":   map[string]any{"model": "ignored"},
@@ -205,12 +205,12 @@ func TestCodexIngestIgnoredAndStateBranches(t *testing.T) {
 		t.Fatalf("duplicate session meta changed model: %+v", state)
 	}
 
-	service.ingestCodex("codex.jsonl", state, mustJSON(map[string]any{
+	service.ingestCodex("codex", "codex.jsonl", state, mustJSON(map[string]any{
 		"timestamp": ts(time.Unix(1, 0)),
 		"type":      "turn_context",
 		"payload":   map[string]any{"model": "too-old"},
 	}))
-	service.ingestCodex("codex.jsonl", state, mustJSON(map[string]any{
+	service.ingestCodex("codex", "codex.jsonl", state, mustJSON(map[string]any{
 		"timestamp": ts(time.Unix(200, 0)),
 		"ordinal":   1,
 		"type":      "turn_context",
@@ -220,7 +220,7 @@ func TestCodexIngestIgnoredAndStateBranches(t *testing.T) {
 		t.Fatalf("pre-subagent line changed model: %+v", state)
 	}
 
-	service.ingestCodex("codex.jsonl", state, mustJSON(map[string]any{
+	service.ingestCodex("codex", "codex.jsonl", state, mustJSON(map[string]any{
 		"timestamp": ts(time.Unix(300, 0)),
 		"ordinal":   6,
 		"type":      "turn_context",
@@ -230,7 +230,7 @@ func TestCodexIngestIgnoredAndStateBranches(t *testing.T) {
 		t.Fatalf("turn_context model = %q", state.model)
 	}
 
-	service.ingestCodex("codex.jsonl", state, mustJSON(map[string]any{
+	service.ingestCodex("codex", "codex.jsonl", state, mustJSON(map[string]any{
 		"timestamp": ts(time.Unix(400, 0)),
 		"type":      "token_usage_record",
 		"payload": map[string]any{
@@ -238,7 +238,7 @@ func TestCodexIngestIgnoredAndStateBranches(t *testing.T) {
 			"usage":     map[string]any{"output_tokens": 1},
 		},
 	}))
-	service.ingestCodex("codex.jsonl", state, mustJSON(map[string]any{
+	service.ingestCodex("codex", "codex.jsonl", state, mustJSON(map[string]any{
 		"timestamp": ts(time.Unix(410, 0)),
 		"type":      "token_usage_record",
 		"payload": map[string]any{
@@ -249,7 +249,7 @@ func TestCodexIngestIgnoredAndStateBranches(t *testing.T) {
 		t.Fatalf("thread and timestamp fallback keys = %+v", service.records)
 	}
 
-	service.ingestCodex("codex.jsonl", state, mustJSON(map[string]any{
+	service.ingestCodex("codex", "codex.jsonl", state, mustJSON(map[string]any{
 		"timestamp": ts(time.Unix(420, 0)),
 		"type":      "event_msg",
 		"payload":   map[string]any{"type": "task_complete"},
@@ -258,7 +258,7 @@ func TestCodexIngestIgnoredAndStateBranches(t *testing.T) {
 		t.Fatalf("task_complete should reset state: %+v", state)
 	}
 	legacyState := &fileState{}
-	service.ingestCodex("codex.jsonl", legacyState, mustJSON(map[string]any{
+	service.ingestCodex("codex", "codex.jsonl", legacyState, mustJSON(map[string]any{
 		"timestamp": ts(time.Unix(430, 0)),
 		"type":      "event_msg",
 		"payload": map[string]any{
@@ -284,7 +284,7 @@ func TestCodexResponseItemAndLegacyUsage(t *testing.T) {
 		{"timestamp": ts(time.Unix(140, 0)), "type": "response_item", "payload": map[string]any{"type": "function_call"}},
 	}
 	for _, line := range lines {
-		service.ingestCodex("codex.jsonl", state, mustJSON(line))
+		service.ingestCodex("codex", "codex.jsonl", state, mustJSON(line))
 	}
 	if !state.streaming || !state.active {
 		t.Fatalf("response items should mark output streaming: %+v", state)
@@ -309,20 +309,20 @@ func TestCodexLegacyUsageBranches(t *testing.T) {
 		LastTokenUsage:  codexUsagePtr(1, 2),
 	}
 	state := &fileState{modernUsage: true, streaming: true, active: true}
-	service.ingestCodexLegacy("legacy.jsonl", state, 100, info)
+	service.ingestCodexLegacy("codex", "legacy.jsonl", state, 100, info)
 	if state.active || state.streaming || !state.hasPending || state.pendingMS != 100 {
 		t.Fatalf("modern streaming state = %+v", state)
 	}
 
 	modern := &fileState{modernUsage: true}
-	service.ingestCodexLegacy("legacy.jsonl", modern, 100, info)
+	service.ingestCodexLegacy("codex", "legacy.jsonl", modern, 100, info)
 	if modern.hasPending {
 		t.Fatalf("modern non-streaming usage should be ignored: %+v", modern)
 	}
-	service.ingestCodexLegacy("legacy.jsonl", modern, 100, nil)
+	service.ingestCodexLegacy("codex", "legacy.jsonl", modern, 100, nil)
 
 	state = &fileState{model: "gpt", pendingMS: 50, hasPending: true}
-	service.ingestCodexLegacy("legacy.jsonl", state, 100, info)
+	service.ingestCodexLegacy("codex", "legacy.jsonl", state, 100, info)
 	record := service.records["legacy:legacy.jsonl:20"]
 	if record.usage.total != 2 {
 		t.Fatalf("first legacy sample should use last usage: %+v", record)
@@ -331,7 +331,7 @@ func TestCodexLegacyUsageBranches(t *testing.T) {
 	next := &codexTokenInfo{
 		TotalTokenUsage: codexUsagePtr(15, 30),
 	}
-	service.ingestCodexLegacy("legacy.jsonl", state, 110, next)
+	service.ingestCodexLegacy("codex", "legacy.jsonl", state, 110, next)
 	if got := service.records["legacy:legacy.jsonl:30"]; got.usage.total != 10 {
 		t.Fatalf("legacy delta should use total increase: %+v", got)
 	}
@@ -340,26 +340,26 @@ func TestCodexLegacyUsageBranches(t *testing.T) {
 		TotalTokenUsage: codexUsagePtr(3, 6),
 		LastTokenUsage:  codexUsagePtr(1, 3),
 	}
-	service.ingestCodexLegacy("legacy.jsonl", state, 120, negative)
+	service.ingestCodexLegacy("codex", "legacy.jsonl", state, 120, negative)
 	if got := service.records["legacy:legacy.jsonl:6"]; got.usage.total != 3 {
 		t.Fatalf("negative delta should use last usage: %+v", got)
 	}
 
-	service.ingestCodexLegacy("legacy.jsonl", state, 130, &codexTokenInfo{
+	service.ingestCodexLegacy("codex", "legacy.jsonl", state, 130, &codexTokenInfo{
 		TotalTokenUsage: codexUsagePtr(3, 6),
 	})
 	otherState := &fileState{}
-	service.ingestCodexLegacy(otherFileID, otherState, 140, &codexTokenInfo{
+	service.ingestCodexLegacy("codex", otherFileID, otherState, 140, &codexTokenInfo{
 		TotalTokenUsage: codexUsagePtr(3, 6),
 	})
-	service.ingestCodexLegacy(otherFileID, &fileState{}, 150, &codexTokenInfo{
+	service.ingestCodexLegacy("codex", otherFileID, &fileState{}, 150, &codexTokenInfo{
 		TotalTokenUsage: codexUsagePtr(3, 6),
 	})
 	if got := service.claim("legacy:"+otherFileID+":6", "another"); got != dedupOtherFile {
 		t.Fatalf("legacy dedup claim = %v", got)
 	}
 
-	service.ingestCodexLegacy("nil.jsonl", &fileState{}, 160, nil)
+	service.ingestCodexLegacy("codex", "nil.jsonl", &fileState{}, 160, nil)
 }
 
 const otherFileID = "other.jsonl"

@@ -198,12 +198,21 @@ func TestParseFlexibleTimestampAndAgentLabels(t *testing.T) {
 		}
 	}
 	for source, label := range map[string]string{
-		"qoder":     "Qoder",
-		"qoder-cn":  "Qoder CN",
-		"workbuddy": "WorkBuddy",
-		"codebuddy": "CodeBuddy",
-		"opencode":  "OpenCode",
-		"zcode":     "ZCode",
+		"qoder":       "Qoder",
+		"qoder-cn":    "Qoder CN",
+		"workbuddy":   "WorkBuddy",
+		"codebuddy":   "CodeBuddy",
+		"opencode":    "OpenCode",
+		"zcode":       "ZCode",
+		"pi":          "Pi",
+		"t3code":      "T3 Code",
+		"gemini":      "Gemini CLI",
+		"qwen":        "Qwen Code",
+		"iflow":       "iFlow",
+		"antigravity": "Antigravity",
+		"copilot":     "GitHub Copilot",
+		"prime":       "Prime Agent",
+		"omp":         "oh-my-pi",
 	} {
 		if got := sourceLabel(source); got != label {
 			t.Fatalf("sourceLabel(%q) = %q, want %q", source, got, label)

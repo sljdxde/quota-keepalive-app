@@ -302,9 +302,10 @@ func (s *Service) readDSHFile(path string, now time.Time) {
 		// 实测速率按同一个 agent 聚合。
 		project := projectName("dsh", path)
 		state.view = &fileState{
-			source:  "dsh",
-			agentID: "dsh:" + dshSessionID(path),
-			project: project,
+			source:        "dsh",
+			displaySource: "dsh",
+			agentID:       "dsh:" + dshSessionID(path),
+			project:       project,
 		}
 		s.files[path] = state.view
 	}
