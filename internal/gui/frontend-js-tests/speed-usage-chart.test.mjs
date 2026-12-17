@@ -82,11 +82,15 @@ test("mock leaderboard pool contains 500 people", function () {
   assert.equal(MOCK_RANK_POOL_SIZE, 500);
 });
 
-test("leaderboard titles are tied to rank", function () {
+test("leaderboard titles are tied to rank and differ per board", function () {
   assert.equal(rankTitleFor(1), "极速冠军");
-  assert.equal(rankTitleFor(10), "荣耀前十");
-  assert.equal(rankTitleFor(11), "实力选手");
-  assert.equal(rankTitleFor(171), "实力选手");
+  assert.equal(rankTitleFor(10, "s-daily"), "极速十强");
+  assert.equal(rankTitleFor(11, "s-daily"), "高速达人");
+  assert.equal(rankTitleFor(171, "s-daily"), "稳速同行");
+  assert.equal(rankTitleFor(400, "s-daily"), "起步加速");
+  assert.equal(rankTitleFor(1, "q-daily"), "日榜冠军");
+  assert.equal(rankTitleFor(1, "q-total"), "总榜至尊");
+  assert.notEqual(rankTitleFor(1, "q-daily"), rankTitleFor(1, "q-total"));
 });
 
 test("mock speed leaderboard behaves as a daily peak", function () {

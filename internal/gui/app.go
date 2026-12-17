@@ -48,6 +48,11 @@ type App struct {
 	ballMenuFocus  *panelFocusGuard
 	theme          string
 	tokenSpeed     *tokenspeed.Service
+	// webViewVisibilityMu 串行化窗口可见状态；窗口事件回调可能来自窗口分发
+	// goroutine，监听者又和 speed monitor 并发读它。
+	webViewVisibilityMu sync.Mutex
+	webViewVisible      map[uint]*application.WebviewWindow
+	webViewSpeedFull    map[string]bool
 	// settings 读取当前设置：菜单栏速度样式、采样频率都在运行中可能被改，
 	// 不能只在启动时读一次。
 	settings    func() *settings.Settings
@@ -93,6 +98,151 @@ type App struct {
 	// 的策略，不必创建真实 WebView2 窗口（同 dockApply 的接缝写法）。
 	barShow func()
 	barHide func()
+}
+
+// noteWebViewVisible 维护当前可见 WebView 集合，供速度事件做最小派发。
+// 每个窗口只记录自己，重复的 show/hide 事件不会改变集合。
+func (a *App) noteWebViewVisible(win *application.WebviewWindow, visible bool) {
+	if a == nil || win == nil {
+		return
+	}
+	a.webViewVisibilityMu.Lock()
+	defer a.webViewVisibilityMu.Unlock()
+	if a.webViewVisible == nil {
+		a.webViewVisible = make(map[uint]*application.WebviewWindow)
+	}
+	if visible {
+		a.webViewVisible[win.ID()] = win
+		return
+	}
+	delete(a.webViewVisible, win.ID())
+	delete(a.webViewSpeedFull, win.Name())
+}
+
+func (a *App) visibleWebViews() []*application.WebviewWindow {
+	if a == nil {
+		return nil
+	}
+	a.webViewVisibilityMu.Lock()
+	defer a.webViewVisibilityMu.Unlock()
+	out := make([]*application.WebviewWindow, 0, len(a.webViewVisible))
+	for _, win := range a.webViewVisible {
+		out = append(out, win)
+	}
+	return out
+}
+
+func (a *App) setWebViewSpeedFull(name string, full bool) {
+	if a == nil || name == "" {
+		return
+	}
+	a.webViewVisibilityMu.Lock()
+	defer a.webViewVisibilityMu.Unlock()
+	if a.webViewSpeedFull == nil {
+		a.webViewSpeedFull = make(map[string]bool)
+	}
+	if full {
+		a.webViewSpeedFull[name] = true
+		return
+	}
+	delete(a.webViewSpeedFull, name)
+}
+
+func (a *App) webViewNeedsFullSpeed(name string) bool {
+	if a == nil {
+		return false
+	}
+	a.webViewVisibilityMu.Lock()
+	defer a.webViewVisibilityMu.Unlock()
+	return a.webViewSpeedFull[name]
+}
+
+type tokenSpeedLiveSnapshot struct {
+	GeneratingAgents       int     `json:"generating_agents"`
+	OutputTokensPerSecond  float64 `json:"output_tokens_per_second"`
+	Active                 bool    `json:"active"`
+	TodayTotalTokens       int64   `json:"today_total_tokens"`
+	RedlineTokensPerSecond float64 `json:"redline_tokens_per_second"`
+	ResponseSeq            int64   `json:"response_seq"`
+	PeakSeq                int64   `json:"peak_seq"`
+}
+
+func tokenSpeedLive(snapshot tokenspeed.Snapshot) tokenSpeedLiveSnapshot {
+	return tokenSpeedLiveSnapshot{
+		GeneratingAgents:       snapshot.GeneratingAgents,
+		OutputTokensPerSecond:  snapshot.OutputTokensPerSecond,
+		Active:                 snapshot.Active,
+		TodayTotalTokens:       snapshot.TodayTotalTokens,
+		RedlineTokensPerSecond: snapshot.Redline,
+		ResponseSeq:            snapshot.ResponseSeq,
+		PeakSeq:                snapshot.PeakSeq,
+	}
+}
+
+// 轻量快照可直接比较。仅有速度详情订阅时才为来源、会话等字段生成 JSON 指纹。
+type tokenSpeedPublication struct {
+	lastLive tokenSpeedLiveSnapshot
+	hasLive  bool
+	lastFull string
+}
+
+func (p *tokenSpeedPublication) changed(snapshot tokenspeed.Snapshot, needFull bool) (bool, bool) {
+	live := tokenSpeedLive(snapshot)
+	liveChanged := !p.hasLive || live != p.lastLive
+	p.lastLive, p.hasLive = live, true
+	if !needFull {
+		p.lastFull = ""
+		return liveChanged, false
+	}
+	signature := tokenSpeedSignature(snapshot)
+	fullChanged := signature != p.lastFull
+	p.lastFull = signature
+	return liveChanged, fullChanged
+}
+
+func (a *App) dispatchTokenSpeed(p *tokenSpeedPublication, snapshot tokenspeed.Snapshot) {
+	visible := a.visibleWebViews()
+	if len(visible) == 0 {
+		*p = tokenSpeedPublication{}
+		return
+	}
+	var full []*application.WebviewWindow
+	live := visible[:0]
+	for _, win := range visible {
+		switch win.Name() {
+		case "main", "panel":
+			if a.webViewNeedsFullSpeed(win.Name()) {
+				full = append(full, win)
+			} else {
+				live = append(live, win)
+			}
+		case "bar", "petMini":
+			live = append(live, win)
+		}
+	}
+	liveChanged, fullChanged := p.changed(snapshot, len(full) > 0)
+	if liveChanged {
+		for _, win := range live {
+			win.DispatchWailsEvent(&application.CustomEvent{Name: "tokenspeed-live-changed", Data: tokenSpeedLive(snapshot)})
+		}
+	}
+	if fullChanged {
+		for _, win := range full {
+			win.DispatchWailsEvent(&application.CustomEvent{Name: "tokenspeed-changed", Data: snapshot})
+		}
+	}
+}
+
+func (a *App) observeWebViewVisibility(win *application.WebviewWindow) {
+	if win == nil {
+		return
+	}
+	win.OnWindowEvent(events.Common.WindowShow, func(*application.WindowEvent) {
+		a.noteWebViewVisible(win, true)
+	})
+	win.OnWindowEvent(events.Common.WindowHide, func(*application.WindowEvent) {
+		a.noteWebViewVisible(win, false)
+	})
 }
 
 const panelGap = 8
@@ -202,6 +352,12 @@ func New(deps Deps) *App {
 	// 面板「打开主窗口」入口。
 	wails.Event.On("open-main", func(*application.CustomEvent) {
 		go result.showMain()
+	})
+	wails.Event.On("token-speed-detail", func(event *application.CustomEvent) {
+		full, ok := tokenSpeedFullFromEventData(event.Data)
+		if ok {
+			result.setWebViewSpeedFull(event.Sender, full)
+		}
 	})
 	wails.Event.On("quit", func(*application.CustomEvent) {
 		go wails.Quit()
@@ -322,6 +478,7 @@ func (a *App) ensureBar() *application.WebviewWindow {
 	bar := a.wails.Window.NewWithOptions(barWindowOptions(a.theme))
 	a.bar = bar
 	a.windowMu.Unlock()
+	a.observeWebViewVisibility(bar)
 
 	// 以下都涉及主线程窗口操作（InvokeSync），必须在放锁之后执行：
 	// 持着 windowMu 等主线程，而主窗口可能正在等 windowMu，会互等死锁。
@@ -449,6 +606,7 @@ func (a *App) showBar() {
 	}
 	if !bar.IsVisible() {
 		bar.Show()
+		a.noteWebViewVisible(bar, true)
 		// 圆形区域必须在窗口真正创建（Show）之后设置：NativeWindow 之前是空的。
 		a.shapeBall(bar)
 	}
@@ -465,6 +623,7 @@ func (a *App) hideBar() {
 	a.windowMu.Unlock()
 	if bar != nil && bar.IsVisible() {
 		bar.Hide()
+		a.noteWebViewVisible(bar, false)
 	}
 }
 
@@ -1009,6 +1168,7 @@ func (a *App) ensurePetMini() *application.WebviewWindow {
 	win := a.wails.Window.NewWithOptions(petMiniOptions(a.theme))
 	a.petMini = win
 	a.windowMu.Unlock()
+	a.observeWebViewVisibility(win)
 	// 同 ballPanel：WM_CLOSE 取消销毁、只隐藏，避免 a.petMini 悬空后再也弹不出。
 	win.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
 		event.Cancel()
@@ -1030,6 +1190,7 @@ func (a *App) showPetMini() {
 	x, y := a.petMiniPosition()
 	win.SetPosition(x, y)
 	win.Show().Focus()
+	a.noteWebViewVisible(win, true)
 }
 
 // togglePetMini 切换迷你宠物（悬浮球左键点击）。
@@ -1041,6 +1202,7 @@ func (a *App) togglePetMini() {
 	}
 	if win.IsVisible() {
 		win.Hide()
+		a.noteWebViewVisible(win, false)
 		return
 	}
 	a.showPetMini()
@@ -1054,6 +1216,7 @@ func (a *App) hidePetMini() {
 	a.windowMu.Unlock()
 	if win != nil && win.IsVisible() {
 		win.Hide()
+		a.noteWebViewVisible(win, false)
 	}
 }
 
@@ -1171,6 +1334,20 @@ func trayPetFromEventData(data any) string {
 	return ""
 }
 
+func tokenSpeedFullFromEventData(data any) (bool, bool) {
+	switch value := data.(type) {
+	case map[string]any:
+		full, ok := value["full"].(bool)
+		return full, ok
+	case map[string]bool:
+		full, ok := value["full"]
+		return full, ok
+	case bool:
+		return value, true
+	}
+	return false, false
+}
+
 // trayCaughtFromEventData 解析「pet-caught」事件里的布尔状态。
 func trayCaughtFromEventData(data any) (bool, bool) {
 	switch value := data.(type) {
@@ -1238,6 +1415,7 @@ func (a *App) hideRestoredWindows() {
 	a.windowMu.Unlock()
 	if main != nil {
 		main.Hide()
+		a.noteWebViewVisible(main, false)
 	}
 	// 与「关闭主窗口」保持一致：主窗口不可见时悬浮球应回来。
 	if a.barShow != nil {
@@ -1254,6 +1432,7 @@ func (a *App) ensurePanel() *application.WebviewWindow {
 	// The panel is created on first use. Pre-creating a hidden macOS window
 	// lets AppKit/Wails restore it during an application reopen event.
 	a.panel = a.wails.Window.NewWithOptions(panelOptions(a.theme))
+	a.observeWebViewVisibility(a.panel)
 	a.tray.AttachWindow(a.panel).WindowOffset(panelGap)
 	a.installPanelFocusClose(a.panel)
 	return a.panel
@@ -1300,6 +1479,7 @@ func (a *App) ensureMainWindowLocked() *application.WebviewWindow {
 		size.Width, size.Height, workWidth, workHeight)
 	main := a.wails.Window.NewWithOptions(mainOptionsSized(a.theme, size))
 	a.main = main
+	a.observeWebViewVisibility(main)
 	if workWidth > 0 && workHeight > 0 {
 		x, y := centeredOrigin(size.Width, size.Height, workX, workY, workWidth, workHeight)
 		main.SetPosition(x, y)
@@ -1312,6 +1492,7 @@ func (a *App) ensureMainWindowLocked() *application.WebviewWindow {
 	main.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
 		// 关闭主窗口不销毁：QKA 常驻菜单栏/托盘，隐藏后托盘与双击都要能再打开。
 		main.Hide()
+		a.noteWebViewVisible(main, false)
 		// Closing the main window leaves QKA resident in the menu bar, so the
 		// Dock icon should disappear until the user opens the main window again.
 		a.hideDockForMenuBar()
@@ -1525,6 +1706,7 @@ func (a *App) showPanel() {
 	_ = a.tray.PositionWindow(panel, panelGap)
 	a.fitPanelHeightToWorkArea(panel, panelTop(panel))
 	panel.Show().Focus()
+	a.noteWebViewVisible(panel, true)
 }
 
 func (a *App) togglePanel() {
@@ -1537,6 +1719,7 @@ func (a *App) togglePanel() {
 		a.fitPanelHeightToWorkArea(panel, panelTop(panel))
 	}
 	togglePanelWindow(panelActions{window: panel})
+	a.noteWebViewVisible(panel, panel.IsVisible())
 }
 
 // panelTop 返回面板当前的屏幕 Y 坐标（DIP）；拿不到时返回 -1（调用方按
@@ -1560,6 +1743,7 @@ func (a *App) togglePanelAtNotch(x, y int) {
 	panel := a.ensurePanel()
 	if panel.IsVisible() {
 		panel.Hide()
+		a.noteWebViewVisible(panel, false)
 		return
 	}
 	// 优先用悬浮球窗口的实际位置：面板贴在它下方。窗口不可用时退回页面
@@ -1571,6 +1755,7 @@ func (a *App) togglePanelAtNotch(x, y int) {
 	panel.SetPosition(bx, by+bh+notchPanelGap)
 	a.fitPanelHeightToWorkArea(panel, by+bh+notchPanelGap)
 	panel.Show().Focus()
+	a.noteWebViewVisible(panel, true)
 }
 
 // fitPanelHeightToWorkArea 把小屏上的吸附面板高度收敛到工作区内：面板固定在
@@ -1610,6 +1795,7 @@ func (a *App) hidePanel() {
 	a.windowMu.Unlock()
 	if panel != nil {
 		panel.Hide()
+		a.noteWebViewVisible(panel, false)
 	}
 }
 
@@ -1624,6 +1810,7 @@ func (a *App) showMain() {
 	main := a.ensureMainWindow()
 	main.Show()
 	main.Focus()
+	a.noteWebViewVisible(main, true)
 	// 主窗口可见时收起悬浮球：它是独立置顶窗口，挡住主窗口内容会很难受；
 	// 主窗口自己已经有完整的顶栏与速度页，收起后信息不丢；关闭主窗口时再恢复。
 	if a.barHide != nil {
@@ -1923,8 +2110,10 @@ func (a *App) monitorStatus(ctx context.Context) {
 				continue
 			}
 			last = signature
-			if a.wails != nil {
-				a.wails.Event.Emit("accounts-changed", nil)
+			for _, win := range a.visibleWebViews() {
+				if win.Name() == "main" || win.Name() == "panel" {
+					win.DispatchWailsEvent(&application.CustomEvent{Name: "accounts-changed"})
+				}
 			}
 		}
 	}
@@ -2022,7 +2211,7 @@ func (a *App) monitorTokenSpeed(ctx context.Context) {
 	defer ticker.Stop()
 	lastLabel := ""
 	lastTooltip := ""
-	lastSignature := ""
+	var publication tokenSpeedPublication
 	lastInterval := interval
 	lastLabelAt := time.Time{}
 	for {
@@ -2052,16 +2241,7 @@ func (a *App) monitorTokenSpeed(ctx context.Context) {
 				a.tray.SetTooltip(tooltip)
 				lastTooltip = tooltip
 			}
-			// 内容没变就不广播：此前每 750ms 无条件 Emit，常驻悬浮球与面板
-			// 的 WebView2 渲染进程因此永远无法空闲（实测 CPU 空转主源）。
-			signature := tokenSpeedSignature(snapshot)
-			if signature == lastSignature {
-				continue
-			}
-			lastSignature = signature
-			if a.wails != nil {
-				a.wails.Event.Emit("tokenspeed-changed", snapshot)
-			}
+			a.dispatchTokenSpeed(&publication, snapshot)
 		}
 	}
 }

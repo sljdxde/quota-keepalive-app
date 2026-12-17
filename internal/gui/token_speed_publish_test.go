@@ -1,12 +1,124 @@
 package gui
 
 import (
+	"bytes"
+	"encoding/json"
 	"testing"
 	"time"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"qka/internal/settings"
 	"qka/internal/tokenspeed"
 )
+
+func TestVisibleWebViewsOnlyContainsShownWindows(t *testing.T) {
+	app := &App{}
+	if got := app.visibleWebViews(); len(got) != 0 {
+		t.Fatalf("初始可见窗口 = %d，want 0", len(got))
+	}
+	win := &application.WebviewWindow{}
+	app.noteWebViewVisible(win, true)
+	if got := app.visibleWebViews(); len(got) != 1 || got[0] != win {
+		t.Fatalf("显示后可见窗口 = %#v，want 当前窗口", got)
+	}
+	app.noteWebViewVisible(win, true)
+	if got := app.visibleWebViews(); len(got) != 1 {
+		t.Fatalf("重复 show 后可见窗口 = %d，want 1", len(got))
+	}
+	app.noteWebViewVisible(win, false)
+	if got := app.visibleWebViews(); len(got) != 0 {
+		t.Fatalf("隐藏后可见窗口 = %d，want 0", len(got))
+	}
+	app.noteWebViewVisible(nil, true)
+}
+
+func TestTokenSpeedLiveOmitsHeavySnapshotFields(t *testing.T) {
+	snapshot := tokenspeed.Snapshot{
+		OutputTokensPerSecond: 42.5,
+		Active:                true,
+		TodayTotalTokens:      1234,
+		Redline:               500,
+		ResponseSeq:           7,
+		PeakSeq:               3,
+		TitleCatalog: []tokenspeed.TitleThemeDefinition{{
+			ID: "vehicles",
+		}},
+	}
+	live := tokenSpeedLive(snapshot)
+	if live.OutputTokensPerSecond != 42.5 || !live.Active ||
+		live.TodayTotalTokens != 1234 || live.RedlineTokensPerSecond != 500 ||
+		live.ResponseSeq != 7 || live.PeakSeq != 3 {
+		t.Fatalf("轻量速度快照字段不完整: %+v", live)
+	}
+	raw, err := json.Marshal(live)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(raw, []byte("title_catalog")) || bytes.Contains(raw, []byte("vehicles")) {
+		t.Fatalf("轻量速度快照不应携带称号目录: %s", raw)
+	}
+}
+
+func TestSetWebViewSpeedFullTracksWindowSubscription(t *testing.T) {
+	app := &App{}
+	app.setWebViewSpeedFull("main", true)
+	if !app.webViewNeedsFullSpeed("main") {
+		t.Fatal("切换速度页后主窗口应订阅完整快照")
+	}
+	app.setWebViewSpeedFull("main", false)
+	if app.webViewNeedsFullSpeed("main") {
+		t.Fatal("离开速度页后主窗口不应继续订阅完整快照")
+	}
+
+	full, ok := tokenSpeedFullFromEventData(map[string]any{"full": true})
+	if !ok || !full {
+		t.Fatal("前端事件应能解析 full 字段")
+	}
+	for _, bad := range []any{nil, "true", map[string]any{"full": "true"}, map[string]bool{}} {
+		if _, ok := tokenSpeedFullFromEventData(bad); ok {
+			t.Fatalf("无效订阅 %T 应被忽略", bad)
+		}
+	}
+}
+
+func TestTokenSpeedPublicationSeparatesLiveAndFull(t *testing.T) {
+	var p tokenSpeedPublication
+	snapshot := benchmarkSnapshot()
+	check := func(needFull, wantLive, wantFull bool) {
+		t.Helper()
+		live, full := p.changed(snapshot, needFull)
+		if live != wantLive || full != wantFull {
+			t.Fatalf("发布 live=%v full=%v，期望 live=%v full=%v", live, full, wantLive, wantFull)
+		}
+	}
+	check(false, true, false)
+	check(false, false, false)
+	check(true, false, true)
+	snapshot.UpdatedAt = "2026-12-15T10:00:00+08:00"
+	check(true, false, false)
+	snapshot.IdleSourceCount++
+	check(true, false, true)
+	snapshot.GeneratingAgents++
+	check(true, true, true)
+	snapshot.ResponseSeq++
+	check(true, true, true)
+	check(false, false, false)
+	if p.lastFull != "" {
+		t.Fatal("取消详情订阅后不应保留完整 JSON")
+	}
+	check(true, false, true)
+}
+
+func BenchmarkTokenSpeedLivePublication(b *testing.B) {
+	var p tokenSpeedPublication
+	snapshot := benchmarkSnapshot()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		p.changed(snapshot, false)
+	}
+}
 
 // 广播节奏必须跟随采样频率：采样调密了却仍按 750ms 广播，等于把设置抹掉。
 func TestTokenSpeedPublishIntervalFollowsSampling(t *testing.T) {

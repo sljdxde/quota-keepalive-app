@@ -1,5 +1,11 @@
 import { setRoll } from "./odometer.js";
 import {
+  normalizeTitleTheme,
+  setTitleRedline,
+  titleLevelForSpeed,
+  titleLevelSigilMarkup,
+} from "./title-system.js";
+import {
   heatmapCalendar,
   tokenHeatLevel,
   tokenHeatThresholds,
@@ -92,14 +98,63 @@ const MOCK_RANK_HANDLE_SUFFIXES = [
   "Dev", "Ops", "Lab", "Runner", "Pilot", "Node", "Works", "Stack",
   "Code", "Wave", "Field", "Flux", "Prime", "Core", "Zero", "Gate",
 ];
-const RANK_TITLES = [
-  "极速冠军", "满额先锋", "缓存大师", "稳定输出", "持续领跑",
-  "效率先锋", "高速达人", "全勤记录", "低延迟选手", "荣耀前十",
-];
+const BOARD_RANK_TITLES = {
+  "q-daily": {
+    top: [
+      "日榜冠军", "吞吐巨擘", "暴走核心", "满载引擎", "高能先锋",
+      "燃效主力", "高频输出", "日均标杆", "稳态主力", "日榜十强",
+    ],
+    tiers: [
+      [50, "高产达人"],
+      [100, "活跃输出"],
+      [300, "稳健玩家"],
+    ],
+    fallback: "蓄力选手",
+  },
+  "q-total": {
+    top: [
+      "总榜至尊", "算力领主", "Token 宗师", "长跑巨擘", "基石架构",
+      "海量先驱", "持久传奇", "全栈常青", "稳健老兵", "总榜十强",
+    ],
+    tiers: [
+      [50, "资深领跑"],
+      [100, "长期主义"],
+      [300, "蓄势前行"],
+    ],
+    fallback: "成长积淀",
+  },
+  "s-daily": {
+    top: [
+      "极速冠军", "光速引擎", "超频猎手", "破风先锋", "低延迟大师",
+      "瞬时爆发", "流式飞将", "疾速核心", "帧率标杆", "极速十强",
+    ],
+    tiers: [
+      [50, "高速达人"],
+      [100, "流畅玩家"],
+      [300, "稳速同行"],
+    ],
+    fallback: "起步加速",
+  },
+};
 
-export function rankTitleFor(rank) {
+export function rankTitleFor(rank, boardName = "s-daily") {
   const position = Math.max(1, Number(rank) || 0);
-  return RANK_TITLES[position - 1] || "实力选手";
+  const config = BOARD_RANK_TITLES[boardName] || BOARD_RANK_TITLES["q-daily"];
+  if (position <= config.top.length) return config.top[position - 1];
+  for (const [limit, title] of config.tiers) {
+    if (position <= limit) return title;
+  }
+  return config.fallback;
+}
+
+function rankBadgeTierClass(rank, isMe) {
+  if (rank === 1) return "is-first";
+  if (rank === 2) return "is-second";
+  if (rank === 3) return "is-third";
+  if (rank <= 10) return "is-ten";
+  if (isMe) return "is-me";
+  if (rank <= 100) return "is-mid";
+  return "is-neutral";
 }
 
 function buildMockRankPool(size) {
@@ -123,7 +178,6 @@ function buildMockRankPool(size) {
 }
 
 export const MOCK_RANK_POOL_SIZE = 500;
-const MOCK_RANK_POOL = buildMockRankPool(MOCK_RANK_POOL_SIZE);
 function text(value) {
   return String(value ?? "").replace(/[&<>"']/g, (character) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -433,18 +487,27 @@ function svgElement(tag, attributes) {
 function sourceRows(live) {
   const sources = Array.isArray(live?.sources) ? live.sources : [];
   const sessions = Array.isArray(live?.sessions) ? live.sessions : [];
-  return sources.map((source, index) => {
-    const matching = sessions.filter((session) => session.source === source.source);
+  const models = new Map();
+  const generating = new Set();
+  for (const session of sessions) {
+    if (session.generating) generating.add(session.source);
+    if (!session.model) continue;
+    if (!models.has(session.source)) models.set(session.source, []);
+    models.get(session.source).push(session.model);
+  }
+  const time = live?.updated_at ? new Date(live.updated_at).toLocaleTimeString("zh-CN", { hour12: false }) : "刚刚";
+  return sources.map((source) => {
     const output = Number(source.today_output_tokens) || 0;
     const input = Number(source.today_input_tokens) || 0;
     return {
-      time: live?.updated_at ? new Date(live.updated_at).toLocaleTimeString("zh-CN", { hour12: false }) : "刚刚",
+      time,
       icon: String(source.label || source.source || "?").slice(0, 2),
       name: source.label || source.source || "本机 Agent",
-      action: Number(source.generating_agents) > 0 ? "正在生成" : "最近调用",
-      model: matching.map((session) => session.model).filter(Boolean).join(" / ") || "本机实测",
+      action: Number(source.generating_agents) > 0 || generating.has(source.source) ? "正在生成" : "最近调用",
+      model: models.get(source.source)?.join(" / ") || "本机实测",
       input,
       output,
+      total: Number(source.today_total_tokens) || input + output,
       ttft: "—",
       speed: validMeasuredRate(source.output_tokens_per_second),
     };
@@ -458,6 +521,7 @@ export function createSpeedUsageView(root, options = {}) {
     chartPeriod: "30d", unitSystem: "metric", previewRank: "q-daily", modalBoard: "q-daily",
     modalScope: "top100", logFilter: "all", live: null, selectedHeat: "",
     modelSignature: "", modelRenderedAt: 0,
+    logSignature: "",
     liveRenderedAt: 0, liveState: "",
     rankRenderedAt: 0, rankRenderedCount: 0,
   };
@@ -506,9 +570,9 @@ export function createSpeedUsageView(root, options = {}) {
             </div>
             <div class="su-v3-orb-wrap">
               <button class="su-live-orb su-v3-live-orb" id="su-title-button" type="button" title="更换称号" aria-label="更换速度称号">
-                <span class="su-orb-fallback" aria-hidden="true">Q</span>
                 <canvas id="su-speed-orb-gl" aria-hidden="true"></canvas>
                 <canvas id="su-speed-orb-fx" aria-hidden="true"></canvas>
+                <span class="su-orb-title-icon" id="su-orb-title-icon" aria-hidden="true"></span>
               </button>
               <small id="su-live-title">待机</small>
             </div>
@@ -645,14 +709,22 @@ export function createSpeedUsageView(root, options = {}) {
           </table>
         </div>
       </section>
-      <p class="su-footnote">Quota Keepalive · 实时测速读取本机 Agent 日志；历史统计来自本机记录，不包含提示词或响应正文。</p>
+      <p class="su-footnote">Quota Keepalive · 实时测速读取本机 Agent 日志；历史统计来自本机记录，不包含提示词或响应正文。<br>
+        输出速度按每个响应首个正文到完成的时间计算；输入速度按请求墙钟时间计算。首 token 等待和供应商攒包不冒充解码速度，流式阶段只借用最近一次可靠实测值。会话按顶层对话聚合，子代理会话并入所属会话；名称取自会话自身的标题事件（由首条消息生成）。</p>
     </div>
 
     <dialog class="su-dialog su-rank-dialog" id="su-rank-dialog" aria-labelledby="su-rank-dialog-title">
       <div class="su-dialog-shell">
         <header class="su-dialog-head">
-          <div><h2 id="su-rank-dialog-title">Token 人物排行榜</h2>
-            <p>你的成绩为真实采集 · 其他参与者为模拟数据 · 消耗日榜 / 总榜 / 实时速度</p></div>
+          <div class="su-dialog-title-group">
+            <span class="su-dialog-emblem" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M8 21h8m-4-4v4M7 4h10v6a5 5 0 0 1-10 0zM7 6H4v2a4 4 0 0 0 4 4m9-6h3v2a4 4 0 0 1-4 4"/>
+              </svg>
+            </span>
+            <div><h2 id="su-rank-dialog-title">Token 人物排行榜</h2>
+              <p>你的成绩为真实采集 · 其他参与者为模拟数据 · 不同榜单独立称号体系</p></div>
+          </div>
           <button class="su-dialog-close" type="button" data-su-close="su-rank-dialog" aria-label="关闭">×</button>
         </header>
         <div class="su-dialog-body">
@@ -672,7 +744,7 @@ export function createSpeedUsageView(root, options = {}) {
             aria-label="排行榜 Top 100" aria-colcount="5" aria-rowcount="100">
             <div class="su-rank-table-head" role="row">
               <span role="columnheader">名次</span><span role="columnheader">参与者</span>
-              <span role="columnheader">标签</span><span role="columnheader">成绩</span>
+              <span role="columnheader">称号</span><span role="columnheader">成绩</span>
               <span role="columnheader">来源</span>
             </div>
             <div class="su-rank-scroll" id="su-modal-rank-list" role="rowgroup"></div>
@@ -713,6 +785,37 @@ export function createSpeedUsageView(root, options = {}) {
 
   const $ = (selector) => root.querySelector(selector);
   const $$ = (selector) => Array.from(root.querySelectorAll(selector));
+  const preferences = ["period", "chartPeriod", "unitSystem", "modalBoard", "modalScope", "logFilter"];
+  if (options.preferences) {
+    for (const name of preferences) state[name] = options.preferences[name] ?? state[name];
+    for (const name of ["period", "chartPeriod", "unitSystem"]) {
+      const attribute = name.replace(/[A-Z]/g, letter => "-" + letter.toLowerCase());
+      $$("[data-" + attribute + "]").forEach(button => {
+        button.setAttribute("aria-pressed", String(button.dataset[name] === state[name]));
+      });
+    }
+  }
+  const darkTheme = () => document.documentElement.dataset.theme === "dark" ||
+    (!document.documentElement.dataset.theme && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  let orb = null;
+  let themeObserver = null;
+  let pulseTimer = 0;
+  if (options.createOrb) {
+    try {
+      orb = options.createOrb({
+        stage: $("#su-title-button"), glCanvas: $("#su-speed-orb-gl"), fxCanvas: $("#su-speed-orb-fx"),
+        size: 72, clip: true, dark: darkTheme(), level: 1,
+      });
+      orb.setState({ value: 0, immediate: true });
+      themeObserver = new MutationObserver(() => orb.setDark(darkTheme()));
+      themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    } catch {
+      themeObserver?.disconnect();
+      orb?.destroy();
+      orb = null;
+      console.warn("速度球初始化失败，保留静态图标");
+    }
+  }
   const tokenText = (value) => formatTokensBySystem(value, state.unitSystem);
 
   function chartPoints() {
@@ -964,11 +1067,11 @@ export function createSpeedUsageView(root, options = {}) {
   function renderModels(force = false) {
     const signature = modelSignature();
     const now = Date.now();
-    if (!force && signature && state.modelSignature === signature) return;
-    if (!force && state.modelSignature && now - state.modelRenderedAt < 60_000) return;
+    if (!force && state.modelRenderedAt && state.modelSignature === signature) return;
+    if (!force && signature && state.modelSignature && now - state.modelRenderedAt < 60_000) return;
     const liveModels = modelRowsForPeriod();
     state.modelSignature = signature;
-    state.modelRenderedAt = liveModels.length ? now : 0;
+    state.modelRenderedAt = now;
     $("#su-model-count").textContent = liveModels.length + " 个模型";
     $("#su-model-stack").innerHTML = liveModels.map((item) =>
       '<i data-provider="' + text(item.name) + '" style="width:' + item.pct +
@@ -1087,6 +1190,23 @@ export function createSpeedUsageView(root, options = {}) {
     $("#su-live-total").textContent = formatRate(total);
     $("#su-live-peak").textContent = formatRate(peak);
     $("#su-live-streak").textContent = currentStreak + " 天";
+    if (live.redline_tokens_per_second) setTitleRedline(live.redline_tokens_per_second);
+    const titleThemeId = normalizeTitleTheme(live.title_theme_id);
+    const titleLevel = titleLevelForSpeed(output, active);
+    const orbIcon = $("#su-orb-title-icon");
+    if (orbIcon) {
+      const nextSig = titleThemeId + ":" + titleLevel;
+      if (orbIcon.dataset.sig !== nextSig) {
+        orbIcon.dataset.sig = nextSig;
+        orbIcon.innerHTML = titleLevelSigilMarkup(titleThemeId, titleLevel, "su-orb-sigil");
+        if (!reduceMotion) {
+          orbIcon.classList.remove("is-level-shift");
+          void orbIcon.offsetWidth;
+          orbIcon.classList.add("is-level-shift");
+        }
+      }
+      orbIcon.classList.toggle("is-active", active && titleLevel >= 1);
+    }
     $("#su-live-title").textContent = live.title || "待机";
     $("#su-title-button").title = (live.title || "待机") + " · " +
       (live.title_theme || "速度称号") + " · 点击更换";
@@ -1117,6 +1237,24 @@ export function createSpeedUsageView(root, options = {}) {
     grid.replaceChildren();
     let lastCell = null;
     let selectedItem = null;
+    // 同一张热力图的所有日期共用三个处理函数，避免每轮重建近 900 个闭包。
+    function previewHeatDay(event) {
+      const day = event.currentTarget.dataset.day;
+      const item = byDay.get(day) || { day };
+      renderHeatDetail(item, true);
+    }
+    function restoreHeatDay() {
+      if (selectedItem) renderHeatDetail(selectedItem);
+    }
+    function selectHeatDay(event) {
+      const cell = event.currentTarget;
+      $$(".su-heat-cell.is-selected").forEach(node => node.classList.remove("is-selected"));
+      cell.classList.add("is-selected");
+      const day = cell.dataset.day;
+      selectedItem = byDay.get(day) || { day };
+      state.selectedHeat = day;
+      renderHeatDetail(selectedItem);
+    }
     columns.forEach((days, week) => {
       const column = document.createElement("div");
       column.className = "su-heat-col";
@@ -1135,25 +1273,11 @@ export function createSpeedUsageView(root, options = {}) {
         cell.title = day + " · " + tokenText(tokens);
         cell.setAttribute("aria-label", future ? day + "，未来日期" : day + "，消耗 " + tokenText(tokens));
         if (!future) {
-          cell.addEventListener("mouseenter", function () {
-            renderHeatDetail(item, true);
-          });
-          cell.addEventListener("focus", function () {
-            renderHeatDetail(item, true);
-          });
-          cell.addEventListener("mouseleave", function () {
-            if (selectedItem) renderHeatDetail(selectedItem);
-          });
-          cell.addEventListener("blur", function () {
-            if (selectedItem) renderHeatDetail(selectedItem);
-          });
-          cell.addEventListener("click", function () {
-            $$(".su-heat-cell.is-selected").forEach((node) => node.classList.remove("is-selected"));
-            cell.classList.add("is-selected");
-            selectedItem = item;
-            state.selectedHeat = day;
-            renderHeatDetail(item);
-          });
+          cell.addEventListener("mouseenter", previewHeatDay);
+          cell.addEventListener("focus", previewHeatDay);
+          cell.addEventListener("mouseleave", restoreHeatDay);
+          cell.addEventListener("blur", restoreHeatDay);
+          cell.addEventListener("click", selectHeatDay);
         }
         column.appendChild(cell);
         if (day <= today) lastCell = { cell, item };
@@ -1184,71 +1308,77 @@ export function createSpeedUsageView(root, options = {}) {
       (peak ? formatRate(peak) + ' tok/s' : '—') + '</b></span></div>';
   }
 
+  let rankPool;
   function rankSource(boardName) {
+    rankPool ??= buildMockRankPool(MOCK_RANK_POOL_SIZE);
     const progress = beijingDayProgress();
     if (boardName === "s-daily") {
       const local = validMeasuredRate(state.live?.output_tokens_per_second) ||
         validMeasuredRate(summarize(state.board, "7d").peak) || 150;
-      const rows = MOCK_RANK_POOL.map(({ name, tag, note: detail }) => ({
+      const rows = rankPool.map(({ name, note: detail }) => ({
         name,
-        tag,
-        detail: "今日 " + Math.max(1, Math.round((40 +
-          seededRankNoise(state.board.day + "|" + name + "|calls") * 260) * (.15 + progress * .85))) +
-          " 次调用 · " + detail,
+        tag: rankTitleFor(11, boardName),
+        detail: "今日 " + Math.max(1, Math.round((24 +
+          seededRankNoise(state.board.day + "|" + name + "|speed-samples") * 180) * (.15 + progress * .85))) +
+          " 次测速 · " + detail,
         value: mockRankValue(boardName, state.board.day, name, progress),
-        extra: tag,
+        extra: rankTitleFor(11, boardName),
         isMock: true,
       }));
       rows.push({
-        name: "你", tag: "速度玩家", detail: "实时输出速度",
+        name: "你", tag: "速度玩家", detail: "实时输出速度 · 本机实测",
         value: local, extra: "", isMock: false, me: true,
       });
       return rows.sort((left, right) => right.value - left.value);
     }
     const local = summarize(state.board, boardName === "q-total" ? "all" : "day").tokens;
-    const rows = MOCK_RANK_POOL.map(({ name, tag, note: detail }) => ({
+    const offBoardTag = rankTitleFor(11, boardName);
+    const rows = rankPool.map(({ name, note: detail }) => ({
       name,
-      tag,
+      tag: offBoardTag,
       detail: boardName === "q-total"
-        ? "累计 " + (12 + Math.round(seededRankNoise(name + "|days") * 120)) + " 天 · " + detail
+        ? "累计活跃 " + (12 + Math.round(seededRankNoise(name + "|days") * 120)) + " 天 · " + detail
         : "今日 " + Math.max(1, Math.round((40 +
           seededRankNoise(state.board.day + "|" + name + "|calls") * 260) * (.15 + progress * .85))) +
           " 次调用 · " + detail,
       value: mockRankValue(boardName, state.board.day, name, progress),
-      extra: tag,
+      extra: offBoardTag,
       isMock: true,
     }));
     rows.push({
-      name: "你", tag: "速度玩家",
-      detail: boardName === "q-total" ? "累计 Token" : "今日 Token",
+      name: "你", tag: "实力选手",
+      detail: boardName === "q-total" ? "累计 Token · 本机实测" : "今日 Token · 本机实测",
       value: local, extra: "", isMock: false, me: true,
     });
     return rows.sort((left, right) => right.value - left.value);
   }
 
-  function rankRowMarkup(row, rank, isSpeed, compact = false) {
+  function rankRowMarkup(row, rank, boardName = "q-daily", topValue = 1, compact = false) {
     const value = row.isSpeed ? formatRate(row.value) + " tok/s" : tokenText(row.value);
-    const score = row.isSpeed ? row.value : row.value;
+    const ratio = topValue > 0 ? Math.max(4, Math.min(100, row.value / topValue * 100)) : 0;
     const rankClass = rank === 1 ? " is-rank-first" : rank === 2 ? " is-rank-second" :
       rank === 3 ? " is-rank-third" : "";
     const subtitle = compact ? row.tag + " · " + row.detail : row.detail;
-    const badge = rankTitleFor(rank);
-    const badgeClass = "is-neutral";
+    const badge = rankTitleFor(rank, boardName);
+    const badgeClass = rankBadgeTierClass(rank, !!row.me);
     const classes = ["su-rank-row"];
     if (rankClass) classes.push(rankClass.trim());
+    if (rank <= 3) classes.push("is-top");
     if (compact) classes.push("is-compact");
     if (row.me) classes.push("is-me");
+    const meTag = row.me ? '<i class="su-rank-me-tag">我</i>' : "";
     return '<div class="' + classes.join(" ") + '" role="row" aria-label="第 ' + rank + ' 名，' +
-      text(row.name) + '，' + value + '" aria-rowindex="' + (rank + 1) + '" data-rank-row' +
+      text(row.name) + '，' + text(badge) + '，' + value + '" aria-rowindex="' + (rank + 1) + '" data-rank-row' +
       ' style="--rank-order:' + Math.min(9, Math.max(0, rank - 1)) + '">' +
       '<span class="su-rank-number' + (rank <= 3 ? " is-top" : "") + '" role="cell">' + rank + '</span>' +
       '<span class="su-rank-main" role="cell">' + popAvatarMarkup(row.name, rank) +
-      '<span class="su-rank-copy"><b>' + text(row.name) + '</b><small>' +
+      '<span class="su-rank-copy"><b>' + text(row.name) + meTag + '</b><small>' +
       text(subtitle) + '</small></span></span>' +
       '<span class="su-rank-badgecol" role="cell"><em class="' + badgeClass + '">' + text(badge) + '</em></span>' +
-      '<span class="su-rank-right" role="cell"><b>' + value + '</b><small>' +
-      (row.isMock ? "模拟对手" : "我的成绩") + '</small></span>' +
-      '<span class="su-rank-meter" role="cell" aria-label="本机占比"><i style="width:100%"></i></span></div>';
+      '<span class="su-rank-right" role="cell"><b>' + value + '</b>' +
+      '<span class="su-rank-meter" aria-label="相对榜首比例"><i style="width:' + ratio.toFixed(1) + '%"></i></span></span>' +
+      '<span class="su-rank-source" role="cell"><em class="' + (row.isMock ? "is-mock" : "is-real") + '">' +
+      (row.isMock ? "模拟对手" : "真实采集") + '</em></span></div>';
   }
 
   function renderRanks() {
@@ -1257,13 +1387,21 @@ export function createSpeedUsageView(root, options = {}) {
     const rows = rankSource(currentBoard).map((row) => ({ ...row, isSpeed }));
     const me = rows.find((row) => row.me);
     const myRank = Math.max(1, rows.indexOf(me) + 1);
-    const myTitle = rankTitleFor(myRank);
+    const myTitle = rankTitleFor(myRank, currentBoard);
+    const myTierClass = rankBadgeTierClass(myRank, true);
     const myValue = me ? (isSpeed ? formatRate(me.value) + " tok/s" : tokenText(me.value)) : "—";
+    const topValue = rows.length ? Math.max(1, Number(rows[0].value) || 0) : 1;
+    const topPct = me && topValue > 0 ? Math.min(100, Math.round(me.value / topValue * 100)) : 0;
+    const boardLabel = isSpeed ? "实时生成速度" : currentBoard === "q-total" ? "累计 Token" : "今日 Token";
     $("#su-rank-banner").innerHTML =
-      '<span class="su-rank-badge">#' + myRank + '</span>' +
-      '<div><strong>你 · ' + text(myTitle) + '</strong><small>' +
-      text(isSpeed ? "实时生成速度" : currentBoard === "q-total" ? "累计 Token" : "今日 Token") +
-      ' · 你的成绩为真实采集，其他参与者为模拟数据 · 共 ' + rows.length + ' 人</small></div>' +
+      '<div class="su-rank-banner-id">' +
+        popAvatarMarkup("你", myRank) +
+        '<span class="su-rank-badge">#' + myRank + '</span>' +
+      '</div>' +
+      '<div class="su-rank-banner-copy">' +
+        '<div class="su-rank-banner-title"><strong>你</strong><em class="su-rank-banner-ranktitle ' + myTierClass + '">' + text(myTitle) + '</em></div>' +
+        '<small>' + text(boardLabel) + ' · 达榜首 ' + topPct + '% · 你的成绩为真实采集，其他参与者为模拟数据 · 共 ' + rows.length + ' 人</small>' +
+      '</div>' +
       '<div class="su-rank-banner-score"><b>' + myValue + '</b><small>我的成绩</small></div>';
     const shown = state.modalScope === "top10" ? rows.slice(0, 10) : rows.slice(0, 100);
     const list = $("#su-modal-rank-list");
@@ -1274,8 +1412,8 @@ export function createSpeedUsageView(root, options = {}) {
         currentBoard === "q-total" ? "额度总榜" : "额度日榜");
     const listNode = $("#su-modal-rank-list");
     listNode.classList.toggle("is-live-update", state.rankRenderedCount > 0);
-    listNode.innerHTML = shown.map((item) =>
-      rankRowMarkup(item, shown.indexOf(item) + 1)).join("") ||
+    listNode.innerHTML = shown.map((item, index) =>
+      rankRowMarkup(item, index + 1, currentBoard, topValue)).join("") ||
       '<div class="su-empty" role="row">暂无本机排行数据</div>';
     state.rankRenderedAt = Date.now();
     state.rankRenderedCount += 1;
@@ -1291,8 +1429,14 @@ export function createSpeedUsageView(root, options = {}) {
     return sourceRows(state.live);
   }
 
-  function renderLogs() {
+  function renderLogs(force = false) {
     const rows = logRows();
+    const signature = rows.map((row) => [
+      row.time, row.icon, row.name, row.action, row.model,
+      row.input, row.output, row.total, row.speed,
+    ].join("\u0000")).join("\u0001");
+    if (!force && state.logSignature === signature) return;
+    state.logSignature = signature;
     const visible = rows.filter((row) => state.logFilter === "all" ? true :
       state.logFilter === "fast" ? Number(row.speed) >= 100 :
       state.logFilter === "active" ? Number(row.input) + Number(row.output) > 0 : true);
@@ -1300,7 +1444,7 @@ export function createSpeedUsageView(root, options = {}) {
       '<div><span>活跃接入工具</span><b>' + rows.length + ' 个来源</b></div>' +
       '<div><span>平均输出速度</span><b>' + formatRate(rows.reduce((total, row) => total + Number(row.speed || 0), 0) / Math.max(1, rows.length)) + ' tok/s</b></div>' +
       '<div><span>最高单次峰值</span><b>' + formatRate(Math.max(0, ...rows.map((row) => Number(row.speed || 0)))) + ' tok/s</b></div>' +
-      '<div><span>今日总量</span><b>' + tokenText(rows.reduce((total, row) => total + Number(row.input) + Number(row.output), 0)) + '</b></div>';
+      '<div><span>今日总量</span><b>' + tokenText(rows.reduce((total, row) => total + row.total, 0)) + '</b></div>';
     $("#su-source-rows").innerHTML = visible.map((row) => {
       const input = Number(row.input) || 0;
       const output = Number(row.output) || 0;
@@ -1311,7 +1455,7 @@ export function createSpeedUsageView(root, options = {}) {
         tokenText(input) + ' / ' + tokenText(output) + '</td><td class="is-num">' + text(row.ttft) +
         '</td><td class="is-num"><b>' + formatRate(speed) + ' tok/s</b><i class="su-speed-bar"><span style="width:' +
         Math.min(100, speed / 1.5) + '%"></span></i></td><td class="is-num">' +
-        tokenText(input + output) + '</td></tr>';
+        tokenText(row.total) + '</td></tr>';
     }).join("") || '<tr><td colspan="7" class="su-empty">暂无本机实时来源</td></tr>';
     $$("#su-log-filter button").forEach((button) => {
       button.setAttribute("aria-pressed", String(button.dataset.logFilter === state.logFilter));
@@ -1326,8 +1470,8 @@ export function createSpeedUsageView(root, options = {}) {
     renderModels(true);
     renderChart();
     renderHeatmap();
-    renderRanks();
-    renderLogs();
+    if ($("#su-rank-dialog").open) renderRanks();
+    if ($("#su-source-dialog").open) renderLogs(true);
   }
 
   $("#su-range").addEventListener("click", function (event) {
@@ -1367,10 +1511,26 @@ export function createSpeedUsageView(root, options = {}) {
     const button = event.target.closest("[data-log-filter]");
     if (!button) return;
     state.logFilter = button.dataset.logFilter;
-    renderLogs();
+    renderLogs(true);
   });
-  $("#su-open-ranks").addEventListener("click", function () { $("#su-rank-dialog").showModal(); });
-  $("#su-open-sources").addEventListener("click", function () { renderLogs(); $("#su-source-dialog").showModal(); });
+  $("#su-open-ranks").addEventListener("click", function () {
+    renderRanks();
+    $("#su-rank-dialog").showModal();
+  });
+  $("#su-rank-dialog").addEventListener("close", function () {
+    if (this.open) return;
+    $("#su-modal-rank-list").replaceChildren();
+    $("#su-rank-banner").replaceChildren();
+    rankPool = null;
+    state.rankRenderedCount = 0;
+  });
+  $("#su-source-dialog").addEventListener("close", function () {
+    if (this.open) return;
+    $("#su-source-rows").replaceChildren();
+    $("#su-log-summary").replaceChildren();
+    state.logSignature = "";
+  });
+  $("#su-open-sources").addEventListener("click", function () { renderLogs(true); $("#su-source-dialog").showModal(); });
   $("#su-title-button").addEventListener("click", function () {
     if (typeof options.onOpenTitle === "function") options.onOpenTitle();
   });
@@ -1384,8 +1544,21 @@ export function createSpeedUsageView(root, options = {}) {
   });
 
   const view = {
+    setEnabled(enabled) {
+      orb?.setEnabled(enabled);
+    },
+    dispose() {
+      themeObserver?.disconnect();
+      orb?.destroy();
+      clearTimeout(pulseTimer);
+      return Object.fromEntries(preferences.map(name => [name, state[name]]));
+    },
     setLive(snapshot) {
       const next = snapshot || {};
+      if (orb) {
+        orb.setState({ value: next.output_tokens_per_second, redline: next.redline_tokens_per_second });
+        if (state.live && next.peak_seq > state.live.peak_seq) orb.peak();
+      }
       state.live = next;
       const nextState = [
         next.active ? "active" : "idle",
@@ -1402,7 +1575,7 @@ export function createSpeedUsageView(root, options = {}) {
       if ($("#su-rank-dialog").open && now - state.rankRenderedAt >= 5000) {
         renderRanks();
       }
-      renderLogs();
+      if ($("#su-source-dialog").open) renderLogs(false);
     },
     setBoard(board, meta = {}) {
       const usable = board && Array.isArray(board.history) &&
@@ -1417,17 +1590,19 @@ export function createSpeedUsageView(root, options = {}) {
       renderAll();
     },
     pulse(strength = .6) {
+      orb?.pulse(strength);
       const ring = $("#su-live-shockwave");
       if (!ring || (window.matchMedia &&
           window.matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
-      const strip = root.querySelector(".su-live-strip");
+      const strip = root.querySelector(".su-v3-live-card");
       ring.style.setProperty("--su-wave-strength", String(Math.max(.3, Math.min(1, strength))));
       ring.classList.remove("is-active");
       strip.classList.remove("is-pulsing");
       void ring.offsetWidth;
       ring.classList.add("is-active");
       strip.classList.add("is-pulsing");
-      window.setTimeout(function () { strip.classList.remove("is-pulsing"); }, 760);
+      clearTimeout(pulseTimer);
+      pulseTimer = window.setTimeout(function () { strip.classList.remove("is-pulsing"); }, 760);
     },
   };
   renderAll();

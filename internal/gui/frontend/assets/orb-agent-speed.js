@@ -982,6 +982,7 @@ void main(){
   // 把每秒 60 次唤醒降到 20 次，静止/低性能窗口都更省 CPU。
   const LOW_FRAME_MS = 1000 / PERFORMANCE_LOW_FPS;
   let lastFrame = 0, rafId = 0, started = false, timerMode = false;
+  let enabled = true;
 
   function nowMs() {
     return typeof performance !== "undefined" && performance.now
@@ -1017,7 +1018,7 @@ void main(){
   }
 
   function start() {
-    if (started) return;
+    if (started || !enabled || doc?.hidden) return;
     started = true;
     lastFrame = nowMs();
     scheduleNext();
@@ -1039,7 +1040,7 @@ void main(){
   const doc = typeof document !== "undefined" ? document : null;
   function onVisibilityChange() {
     if (!doc) return;
-    if (doc.hidden) stop();
+    if (doc.hidden || !enabled) stop();
     else if (!orbSettled(st)) start();
     else if (painted) render();
   }
@@ -1060,6 +1061,12 @@ void main(){
   lastText = fmt(st.shown);
 
   return {
+    setEnabled(next) {
+      if (enabled === next) return;
+      enabled = next;
+      if (enabled) onVisibilityChange();
+      else stop();
+    },
     /** 更新目标速度；immediate=true 时就位不滚（首次渲染用）。 */
     setState(next) {
       const state = next || {};
@@ -1130,10 +1137,12 @@ void main(){
       if (orbSettled(st)) stop();
     },
     destroy() {
+      enabled = false;
       stop();
       if (doc && typeof doc.removeEventListener === "function") {
         doc.removeEventListener("visibilitychange", onVisibilityChange);
       }
+      gl?.getExtension("WEBGL_lose_context")?.loseContext();
     },
     get state() { return st; },
   };

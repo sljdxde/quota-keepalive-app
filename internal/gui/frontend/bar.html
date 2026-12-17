@@ -365,11 +365,20 @@
     if (!event || !event.data) return;
     render(asJSON(event.data));
   });
+  Events.On("tokenspeed-live-changed", function (event) {
+    if (!event || !event.data) return;
+    render(asJSON(event.data));
+  });
   Events.On("theme-changed", function (event) {
     applyTheme(event && event.data);
   });
+  Events.On("common:WindowHide", function (event) {
+    if (event && event.sender && event.sender !== "bar") return;
+    orb.setEnabled(false);
+  });
   Events.On("common:WindowShow", function (event) {
     if (event && event.sender && event.sender !== "bar") return;
+    orb.setEnabled(true);
     Bound.TokenSpeedGet()
       .then(function (view) { render(asJSON(view)); })
       .catch(function () {});

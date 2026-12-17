@@ -95,9 +95,6 @@ let usageHistoryLoading = false;
 let heatmapDirty = true;
 let latestSpeedRedline = DEFAULT_REDLINE;
 let latestSpeedPeak = 0;
-// pendingSpeedSnapshot 暂存非速度页/窗口隐藏时到达的最新快照，
-// 切回速度页时再渲染一次，避免每 750ms 重建隐藏页的 DOM。
-let pendingSpeedSnapshot = null;
 let animationFrame = 0;
 let animatedOutput = 0;
 let speedSeen = false;
@@ -133,6 +130,12 @@ let renderedPetId = "";
 let renderedSkillTier = 0;
 let petViewer = null;
 let petViewerPetId = "";
+let petViewerReleaseTimer = 0;
+const PET_VIEWER_RELEASE_MS = 30_000;
+let panelSpeedReleaseTimer = 0;
+const PANEL_SPEED_RELEASE_MS = 30_000;
+let panelCheckinReleaseTimer = 0;
+const PANEL_CHECKIN_RELEASE_MS = 30_000;
 
 const petCatalog = POKEMON_CATALOG;
 
@@ -263,14 +266,24 @@ function activateTab(tabId, options) {
     const active = id === selected;
     page.hidden = !active;
     page.classList.toggle("active", active);
+    // 切页入场动画：先移除再下一帧加回，重复切同一页也重播。
+    page.classList.remove("panel-page-enter");
+    if (active) {
+      void page.offsetWidth;
+      page.classList.add("panel-page-enter");
+    }
   });
-  if (petViewer) petViewer.setEnabled(selected === "pet");
-  // 隐藏期间丢弃了速度事件：切回速度页时用最新快照补一次渲染。
-  if (selected === "speed" && pendingSpeedSnapshot) {
-    const pending = pendingSpeedSnapshot;
-    pendingSpeedSnapshot = null;
-    renderSpeed(pending);
+  if (selected === "pet") {
+    cancelPetViewerRelease();
+    if (petViewer) petViewer.setEnabled(true);
+  } else {
+    schedulePetViewerRelease();
   }
+  if (selected === "speed") cancelPanelSpeedRelease();
+  else schedulePanelSpeedRelease();
+  if (selected === "checkin") cancelPanelCheckinRelease();
+  else schedulePanelCheckinRelease();
+  Events.Emit("token-speed-detail", { full: panelVisible && selected === "speed" });
   if (selected === "pet") {
     resetPetGaze();
     renderPet();
@@ -288,10 +301,7 @@ function activateTab(tabId, options) {
   }
   if (settings.load === true) {
     if (selected === "speed") refreshSpeed();
-    if (selected === "checkin") {
-      refreshActivity();
-      refresh();
-    }
+    if (selected === "checkin") refresh();
   }
 }
 
@@ -507,6 +517,12 @@ async function runAccountAction(button, operation, account) {
 
 // summaryFor 只描述签到状态（分组副标题用）；圆环另由额度读数驱动，避免把
 // 「签到完成」画成 100% 额度。
+// reducedMotionPreferred：多处共用的减动效判断。
+function reducedMotionPreferred() {
+  return !!(window.matchMedia &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+}
+
 function summaryFor(accounts) {
   if (!accounts.length) {
     return {
@@ -627,6 +643,8 @@ async function fillAccountQuota(line, account, operation) {
 
 // applyQuotaDial 把分组圆环画成「剩余 / 已用额度」：有总量才画比例，只有余额
 // 或没有读数时显示「—」，不拿 100% 冒充。规则在 quota-mode.js 里单测。
+// --p 是注册的 <number>，CSS 里带过渡；首次渲染（.ring-settled 未加）
+// 临时关过渡直接落位，之后每次新读数圆环从当前位置扫到目标。
 function applyQuotaDial(dial, percent, remainingPct) {
   if (!dial) return;
   const readout = quotaDialReadout(percent, quotaMode);
@@ -635,6 +653,8 @@ function applyQuotaDial(dial, percent, remainingPct) {
   if (tone) dial.classList.add(tone);
   dial.classList.toggle("unknown", readout.percent == null);
   dial.classList.toggle("used", normalizeQuotaMode(quotaMode) === "used");
+  const first = !dial.classList.contains("ring-settled");
+  if (first) dial.classList.add("ring-settled");
   dial.style.setProperty("--p", readout.percent == null ? "0" : String(readout.percent));
   const value = dial.querySelector("b");
   if (value) value.textContent = readout.text;
@@ -867,12 +887,24 @@ function render(view) {
     done: completed,
     attention: attention,
   };
-  document.getElementById("summary-total").innerHTML =
-    summaryData.total + "<small>个</small>";
-  document.getElementById("summary-done").innerHTML =
-    summaryData.done + "<small>个</small>";
-  document.getElementById("summary-attention").innerHTML =
-    summaryData.attention + "<small>个</small>";
+  // 顶部三格数值改用与速度大数字同一套逐位滚轮（odometer 首帧静态、变化
+  // 才滚、reduced-motion 自动退化）。数值写在 .roll 子元素里，innerHTML
+  // 会拆掉滚轮结构，所以改完后重新对 .roll 节点 setRoll；small 单位不动。
+  // 滚轮的 0-9 数字带对读屏是噪音：label 挂在 b 上（完整读数），滚轮容器
+  // 标 aria-hidden。odometer 重建的是 .roll 内部，这两个属性不会被拆。
+  [
+    ["summary-total", summaryData.total],
+    ["summary-done", summaryData.done],
+    ["summary-attention", summaryData.attention],
+  ].forEach(function (entry) {
+    const tile = document.getElementById(entry[0]);
+    if (!tile) return;
+    const num = tile.querySelector(".roll");
+    if (!num) return;
+    num.setAttribute("aria-hidden", "true");
+    tile.setAttribute("aria-label", entry[1] + " 个");
+    setRoll(num, String(entry[1]));
+  });
   const attentionTile = document.getElementById("summary-attention");
   if (attentionTile) {
     const tile = attentionTile.closest(".summary-tile");
@@ -912,8 +944,8 @@ function render(view) {
     const app = document.createElement("section");
     app.className = "app" + (expanded[target] ? " open" : "");
     app.dataset.target = target;
-    // 分组头拆成「标题区（展开/收起）」和「额度区（独立按钮）」：额度区里的
-    // 「剩余 / 已用」切换不能连带展开账号，否则点一下切换就跳一层。
+    // 分组头只做展示分区：标题按钮承载 aria-expanded（键盘/读屏入口），
+    // 额度区与箭头没有自己的交互控件（「剩余 / 已用」口径开关在上方标题行）。
     const head = document.createElement("div");
     head.className = "app-head";
     const toggle = document.createElement("button");
@@ -968,21 +1000,50 @@ function render(view) {
     head.appendChild(chevron);
     function toggleGroup() {
       expanded[target] = !expanded[target];
+      if (expanded[target]) ensureAccountRows();
+      // 高度动画：先把当前高度锁死，再折算到目标高度，结束后清掉。
+      // 首次测量为 0（隐藏页/reduced-motion）时直接跳变，不播半截动画。
+      const startH = app.offsetHeight;
       app.classList.toggle("open", expanded[target]);
+      const endH = app.offsetHeight;
+      if (startH !== endH && startH > 0 && endH > 0 && !reducedMotionPreferred()) {
+        app.style.height = startH + "px";
+        void app.offsetHeight;
+        app.classList.add("accounts-anim");
+        app.style.height = endH + "px";
+        const onEnd = function (ev) {
+          if (ev.propertyName !== "height") return;
+          app.removeEventListener("transitionend", onEnd);
+          app.classList.remove("accounts-anim");
+          app.style.height = "";
+        };
+        app.addEventListener("transitionend", onEnd);
+      } else {
+        app.classList.remove("accounts-anim");
+        app.style.height = "";
+      }
       toggle.setAttribute("aria-expanded", expanded[target] ? "true" : "false");
       toggle.setAttribute("aria-label",
         (expanded[target] ? "收起 " : "展开 ") + (provider.name || provider.id || target));
       syncPanelCollapseButton();
     }
-    toggle.addEventListener("click", toggleGroup);
-    chevron.addEventListener("click", toggleGroup);
+    // 整行分组头都可点：悬停高亮铺满整行，点在额度文案/圆环/列间隙上必须
+    // 等同点标题，否则用户点行右侧会毫无反应。标题按钮与箭头靠事件冒泡到
+    // head 触发，这里不能在按钮/箭头上再单独绑定，否则一次点击冒泡触发
+    // 两次（展开又立刻收起），看起来同样是「没反应」。
+    head.addEventListener("click", toggleGroup);
     app.appendChild(head);
 
     const accountList = document.createElement("div");
     accountList.className = "accounts";
-    group.forEach(function (account) {
-      accountList.appendChild(accountNode(account));
-    });
+    // 组头已有汇总。首次展开才创建账号卡，避免折叠时重复查询每个账号的额度。
+    function ensureAccountRows() {
+      if (accountList.childElementCount) return;
+      group.forEach(function (account) {
+        accountList.appendChild(accountNode(account));
+      });
+    }
+    if (expanded[target]) ensureAccountRows();
     app.appendChild(accountList);
     box.appendChild(app);
   });
@@ -1024,9 +1085,12 @@ let panelLoadedOnce = false;
 let panelRetryCount = 0;
 
 function refresh() {
+  if (!panelVisible || activeTab !== "checkin") return;
+  cancelPanelCheckinRelease();
   if (refreshInFlight) return refreshInFlight;
   const button = document.getElementById("refresh");
   button.disabled = true;
+  button.classList.add("busy");
   if (!panelLoadedOnce) {
     document.getElementById("checkin-updated").textContent = "加载中…";
   }
@@ -1035,10 +1099,12 @@ function refresh() {
       const status = asJSON(await Bound.Status());
       await loadProviderInfo();
       await refreshActivity();
+      if (!panelVisible || activeTab !== "checkin") return;
       render(status);
       panelLoadedOnce = true;
       panelRetryCount = 0;
     } catch (_) {
+      if (!panelVisible || activeTab !== "checkin") return;
       fillEmpty(
         document.getElementById("targets"),
         "加载失败",
@@ -1050,6 +1116,7 @@ function refresh() {
       }
     } finally {
       button.disabled = false;
+      button.classList.remove("busy");
       refreshInFlight = null;
     }
   })();
@@ -1446,6 +1513,7 @@ function formatUpdated(value) {
 // animateOutput 按设置里的「数字显示方式」渲染面板大数字：
 // roll 逐位滚轮、fade 平滑缓动、direct 直接替换。
 function animateOutput(target) {
+  if (!panelVisible || activeTab !== "speed") return;
   const el = document.getElementById("panel-speed-output");
   if (!el) return;
   const now = performance.now();
@@ -1520,13 +1588,28 @@ function animateOutput(target) {
   animationFrame = requestAnimationFrame(step);
 }
 
-function renderSpeed(raw) {
-  const view = raw ? asJSON(raw) : null;
-  const card = document.getElementById("panel-speed");
+function renderLiveSpeed(view) {
+  if (!panelVisible) return;
   const output = Number(view && view.output_tokens_per_second) || 0;
+  const generating = Number(view && view.generating_agents) || 0;
+  const total = Math.max(0, Number(view && view.today_total_tokens) || 0);
+  const changed = latestSpeedOutput !== output || latestTodayTokens !== total;
   latestSpeedOutput = output;
   latestSpeedActive = !!(view && view.active);
-  latestTodayTokens = Math.max(0, Number(view && view.today_total_tokens) || 0);
+  latestTodayTokens = total;
+  const badge = document.getElementById("speed-badge");
+  badge.hidden = output <= 0 && generating === 0;
+  badge.textContent = generating > 0 ? String(generating) : compactTokenRate(output);
+  if (changed && activeTab === "pet") updatePetForDailyTokens(total);
+}
+
+function renderSpeed(raw) {
+  if (!panelVisible) return;
+  const view = raw ? asJSON(raw) : null;
+  renderLiveSpeed(view);
+  if (activeTab !== "speed") return;
+  const card = document.getElementById("panel-speed");
+  const output = latestSpeedOutput;
   card.classList.toggle("active", latestSpeedActive);
 
   if (!view) {
@@ -1547,12 +1630,9 @@ function renderSpeed(raw) {
     latestSpeedPeak = 0;
     renderPanelTitle(null);
     renderSpeedDirectory([], []);
-    const badge = document.getElementById("speed-badge");
-    badge.hidden = true;
     pushSpeedSample(speedHistory, 0);
     renderSparkline();
     animateOutput(0);
-    updatePetForDailyTokens(0);
     return;
   }
 
@@ -1588,23 +1668,70 @@ function renderSpeed(raw) {
   renderPanelTitle(view);
   renderSpeedDirectory(view.sources || [], view.sessions || [],
     Number(view.idle_source_count) || 0);
-  const badge = document.getElementById("speed-badge");
-  badge.hidden = output <= 0 && generating === 0;
-  badge.textContent = generating > 0 ? String(generating) : compactTokenRate(output);
   pushSpeedSample(speedHistory, output);
   renderSparkline();
   animateOutput(output);
-  updatePetForDailyTokens(latestTodayTokens);
   updateFooter();
 }
 
+function cancelPanelSpeedRelease() {
+  if (!panelSpeedReleaseTimer) return;
+  clearTimeout(panelSpeedReleaseTimer);
+  panelSpeedReleaseTimer = 0;
+}
+
+function schedulePanelSpeedRelease() {
+  if (!document.getElementById("panel-sources") || panelSpeedReleaseTimer) return;
+  panelSpeedReleaseTimer = window.setTimeout(function () {
+    panelSpeedReleaseTimer = 0;
+    if (panelVisible && activeTab === "speed" && !document.hidden) return;
+    const list = document.getElementById("panel-sources");
+    const heatmap = document.getElementById("panel-speed-heatmap");
+    const mix = document.getElementById("panel-source-mix-track");
+    if (list) list.replaceChildren();
+    if (heatmap) heatmap.replaceChildren();
+    if (mix) mix.replaceChildren();
+    const canvas = document.getElementById("panel-speed-sparkline");
+    if (canvas) {
+      canvas.width = 1;
+      canvas.height = 1;
+    }
+    latestSpeedSources = [];
+    latestSpeedSessions = [];
+    latestUsageHistory = [];
+    heatmapDirty = true;
+  }, PANEL_SPEED_RELEASE_MS);
+}
+
+function cancelPanelCheckinRelease() {
+  if (!panelCheckinReleaseTimer) return;
+  clearTimeout(panelCheckinReleaseTimer);
+  panelCheckinReleaseTimer = 0;
+}
+
+function schedulePanelCheckinRelease() {
+  if (!document.getElementById("targets") || panelCheckinReleaseTimer) return;
+  panelCheckinReleaseTimer = window.setTimeout(function () {
+    panelCheckinReleaseTimer = 0;
+    if (panelVisible && activeTab === "checkin" && !document.hidden) return;
+    const targets = document.getElementById("targets");
+    if (targets) targets.replaceChildren();
+    panelLoadedOnce = false;
+    lastStatusView = null;
+    latestActivity = null;
+    currentAccounts = [];
+    currentTargets = [];
+  }, PANEL_CHECKIN_RELEASE_MS);
+}
+
 async function refreshSpeed() {
+  if (activeTab === "speed") cancelPanelSpeedRelease();
   try {
     renderSpeed(await Bound.TokenSpeedGet());
   } catch (_) {
     renderSpeed(null);
   }
-  await refreshUsageHistory();
+  if (panelVisible && activeTab === "speed") await refreshUsageHistory();
 }
 
 // refreshUsageHistory 拉主窗口同一份按天 token 历史（FreeTokensLeaderboard），
@@ -1615,6 +1742,7 @@ async function refreshUsageHistory() {
   try {
     const board = asJSON(await Call.ByName(
       "qka/internal/gui.BoundService.FreeTokensLeaderboard"));
+    if (!panelVisible || activeTab !== "speed") return;
     latestUsageHistory = board && Array.isArray(board.history) ? board.history : [];
     latestUsageDay = board && board.day ? String(board.day) : "";
     heatmapDirty = true;
@@ -1703,7 +1831,34 @@ let petViewerGen = 0;
 // 当前 DOM 里画的是哪只宠物的 2D 立绘（3D 未创建时也要跟着切宠物更新）。
 let petAvatarArtId = "";
 
+function cancelPetViewerRelease() {
+  if (!petViewerReleaseTimer) return;
+  clearTimeout(petViewerReleaseTimer);
+  petViewerReleaseTimer = 0;
+}
+
+function schedulePetViewerRelease() {
+  if (petViewerPending) {
+    petViewerGen++;
+    petViewerPending = "";
+  }
+  if (!petViewer || petViewerReleaseTimer) return;
+  petViewer.setEnabled(false);
+  petViewerReleaseTimer = window.setTimeout(function () {
+    petViewerReleaseTimer = 0;
+    if (activeTab === "pet" && panelVisible && !document.hidden) return;
+    petViewerGen++;
+    petViewerPending = "";
+    if (petViewer) petViewer.dispose();
+    petViewer = null;
+    petViewerPetId = "";
+    petAvatarArtId = "";
+  }, PET_VIEWER_RELEASE_MS);
+}
+
 function ensurePetViewer(pet) {
+  if (!panelVisible || document.hidden) return;
+  cancelPetViewerRelease();
   const avatar = document.getElementById("pet-avatar");
   if (petViewer && petViewerPetId === pet.id) {
     petViewer.setEffectIntensity(petEffectIntensity());
@@ -2453,7 +2608,7 @@ function stopPetTalk() {
 
 function schedulePetTalk() {
   stopPetTalk();
-  if (activeTab !== "pet" || document.visibilityState === "hidden" || panelPetIsCaught()) {
+  if (!panelVisible || activeTab !== "pet" || document.visibilityState === "hidden" || panelPetIsCaught()) {
     return;
   }
   petTalkTimer = window.setTimeout(function () {
@@ -2475,7 +2630,7 @@ function schedulePetTalk() {
 
 let panelAutoSkillTimer = 0;
 function schedulePanelAutoSkill() {
-  if (activeTab !== "pet" || panelPetIsCaught() || document.visibilityState === "hidden") {
+  if (!panelVisible || activeTab !== "pet" || panelPetIsCaught() || document.visibilityState === "hidden") {
     window.clearTimeout(panelAutoSkillTimer);
     panelAutoSkillTimer = 0;
     return;
@@ -2512,11 +2667,28 @@ document.documentElement.addEventListener("pointerleave", function () {
 });
 document.addEventListener("visibilitychange", function () {
   if (petViewer) {
-    petViewer.setEnabled(document.visibilityState !== "hidden" && activeTab === "pet");
+    petViewer.setEnabled(panelVisible && !document.hidden && activeTab === "pet");
   }
   schedulePanelAutoSkill();
-  if (document.visibilityState === "hidden") stopPetTalk();
-  else schedulePetTalk();
+  if (document.visibilityState === "hidden") {
+    stopPetTalk();
+    schedulePetViewerRelease();
+    schedulePanelSpeedRelease();
+    schedulePanelCheckinRelease();
+  } else if (panelVisible) {
+    if (activeTab === "speed") {
+      cancelPanelSpeedRelease();
+      if (!document.getElementById("panel-speed-heatmap").childElementCount) refreshSpeed();
+    }
+    if (activeTab === "checkin") {
+      cancelPanelCheckinRelease();
+      if (!panelLoadedOnce) refresh();
+    }
+    if (activeTab === "pet") {
+      renderPet();
+      schedulePetTalk();
+    }
+  }
 });
 window.addEventListener("blur", resetPetGaze);
 
@@ -2599,16 +2771,10 @@ document.getElementById("quota-mode").addEventListener("click", function () {
 document.getElementById("checkin-collapse-all").addEventListener("click", function () {
   if (!currentTargets.length) return;
   const next = nextGroupExpansion(currentTargets, expanded);
-  currentTargets.forEach(function (target) {
-    expanded[target] = next[target];
-  });
   document.querySelectorAll("#targets .app").forEach(function (app) {
-    const open = expanded[app.dataset.target] !== false;
-    app.classList.toggle("open", open);
-    const head = app.querySelector(".app-head");
-    if (head) head.setAttribute("aria-expanded", open ? "true" : "false");
+    const target = app.dataset.target;
+    if (expanded[target] !== next[target]) app.querySelector(".app-toggle").click();
   });
-  syncPanelCollapseButton();
 });
 document.getElementById("settings").addEventListener("click", function () {
   Events.Emit("open-settings");
@@ -2629,41 +2795,40 @@ Events.On("accounts-changed", function () {
   if (activeTab === "checkin") refresh();
 });
 
-// 面板窗口是隐藏创建的，收起时仍然常驻内存。速度页每 750ms 会收到一次
-// tokenspeed-changed，如果照着渲染就会在用户看不见的时候不停重建 DOM
-// （Windows 虚拟机里能明显感到卡）。因此只在窗口可见时渲染，隐藏期间
-// 只记住最新快照，下次显示时补一次。
-let panelVisible = false;
+// 首次打开才创建窗口，脚本加载时首个 WindowShow 可能已发出。
+let panelVisible = true;
 
 Events.On("common:WindowShow", function (event) {
+  if (event && event.sender && event.sender !== "panel") return;
   panelVisible = true;
-  if (event.sender !== "panel") return;
-  if (activeTab === "checkin") refresh();
-  if (activeTab === "speed") refreshSpeed();
+  if (activeTab === "speed") cancelPanelSpeedRelease();
+  if (activeTab === "checkin") {
+    cancelPanelCheckinRelease();
+    refresh();
+  }
+  Events.Emit("token-speed-detail", { full: activeTab === "speed" });
+  refreshSpeed();
   if (activeTab === "pet") {
+    if (petViewer) petViewer.setEnabled(true);
     renderPet();
     schedulePetTalk();
-  }
-  if (pendingSpeedSnapshot) {
-    renderSpeed(pendingSpeedSnapshot);
-    pendingSpeedSnapshot = null;
   }
 });
 Events.On("common:WindowHide", function (event) {
   if (event && event.sender && event.sender !== "panel") return;
   panelVisible = false;
+  stopPetTalk();
+  schedulePanelAutoSkill();
+  schedulePetViewerRelease();
+  schedulePanelSpeedRelease();
+  schedulePanelCheckinRelease();
+  Events.Emit("token-speed-detail", { full: false });
+});
+Events.On("tokenspeed-live-changed", function (event) {
+  if (event && event.data) renderLiveSpeed(asJSON(event.data));
 });
 Events.On("tokenspeed-changed", function (event) {
-  if (!event || !event.data) return;
-  // 面板窗口隐藏常驻时 document.visibilityState 不可靠（隐藏窗口可能仍报
-  // visible），用 WindowShow/WindowHide 维护的 panelVisible 判断更准；非速度页
-  // 收到快照也只暂存，切回速度页时由 activateTab 补渲染。
-  if (panelVisible && activeTab === "speed") {
-    pendingSpeedSnapshot = null;
-    renderSpeed(event.data);
-    return;
-  }
-  pendingSpeedSnapshot = event.data;
+  if (event && event.data) renderSpeed(event.data);
 });
 // ---------- 速度显示设置（与主窗口共用同一份 settings.json） ----------
 async function loadSpeedDisplaySettings() {
@@ -2691,9 +2856,9 @@ Events.On("theme-changed", function (event) {
 Events.On("performance-changed", function (event) {
   initPerformanceMode({ setting: event && event.data });
 });
-renderSparkline();
-renderPet();
+syncPanelTrayIcon();
+syncPanelTrayCaught();
 activateTab(readStoredString(panelTabStorageKey, "checkin"), { persist: false });
 refreshSpeed();
-refresh();
+if (activeTab === "checkin") refresh();
 syncTheme();

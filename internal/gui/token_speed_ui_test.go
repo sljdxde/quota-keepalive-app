@@ -23,16 +23,9 @@ func TestTokenSpeedPageUsesBackendSnapshot(t *testing.T) {
 		"Bound.TokenSpeedGet()",
 		`Events.On("tokenspeed-changed"`,
 		"output_tokens_per_second",
-		"input_tokens_per_second",
-		"source.today_total_tokens",
-		"generating_agents",
 		"title_theme",
 		"title_theme_id",
 		"title_catalog",
-		"sess-agent",
-		"sess-row",
-		`id="speed-sources"`,
-		`id="speed-title-picker"`,
 		`id="title-picker-dialog"`,
 		`id="title-theme-grid"`,
 		`id="title-ladder-grid"`,
@@ -41,27 +34,27 @@ func TestTokenSpeedPageUsesBackendSnapshot(t *testing.T) {
 		`href="assets/title-system.css"`,
 		`title-rank-mark`,
 		`title-rank-sigil`,
-		"title-icon-current",
-		`id="speed-orb-icon"`,
-		`class="speed-rank-icon"`,
-		`class="speed-rank-head"`,
-		`id="speed-rank-title"`,
-		`id="speed-rank-theme"`,
 		`position: fixed; inset: 0; margin: auto;`,
 		`Bound.SettingsSetString("title_theme"`,
-		"session.generating",
-		"输出速度按每个响应首个正文到完成的时间计算",
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("Token 速度页缺少 %q", want)
 		}
 	}
+	// 旧会话样式还在共享样式表中，实时来源的数据绑定由速度页组件负责。
+	requireStrings(t, readFrontendAsset(t, "frontend/assets/qka-ui.css"), "会话样式", ".sess-agent", ".sess-row")
 	usagePage, err := frontendFS.ReadFile("frontend/assets/speed-usage.js")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
 		`export function createSpeedUsageView`,
+		"input_tokens_per_second",
+		"source.today_total_tokens",
+		"generating_agents",
+		"session.generating",
+		`id="su-source-rows"`,
+		`class="su-source-cell"`,
 		`data-period="7d" aria-pressed="false"`,
 		`data-period="30d" aria-pressed="true"`,
 		`data-scope="top10"`,
@@ -157,6 +150,14 @@ func TestTokenSpeedPageUsesBackendSnapshot(t *testing.T) {
 		`id="su-heat-months"`,
 		`class="su-heat-weekdays"`,
 		`不含提示词或响应正文`,
+		`输出速度按每个响应首个正文到完成的时间计算`,
+		`id="su-orb-title-icon"`,
+		`titleLevelSigilMarkup`,
+		`titleLevelForSpeed`,
+		`BOARD_RANK_TITLES`,
+		`极速冠军`,
+		`日榜冠军`,
+		`总榜至尊`,
 	} {
 		if !strings.Contains(string(usagePage), want) {
 			t.Errorf("速度和用量原型组件缺少 %q", want)
@@ -323,6 +324,37 @@ func TestTokenSpeedPageUsesBackendSnapshot(t *testing.T) {
 	} {
 		if strings.Contains(page, forbidden) {
 			t.Errorf("Token 速度页不应保留旧称号实现 %q", forbidden)
+		}
+	}
+}
+
+// 速度页改由 speed-usage.js 现场构建后，旧版静态标记是一份没人读的死 DOM：
+// 它仍会被解析、仍要在每次打开窗口时建节点。这里锁住「不许回来」。
+func TestTokenSpeedPageHasNoLegacyMarkup(t *testing.T) {
+	data, err := frontendFS.ReadFile("frontend/main.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := string(data)
+	for _, forbidden := range []string{
+		`speed-legacy-template`,
+		`class="speed-hero"`,
+		`class="speed-rank-panel"`,
+		`id="speed-sources"`,
+		`id="speed-title-picker"`,
+	} {
+		if strings.Contains(page, forbidden) {
+			t.Errorf("速度页不应残留旧版静态标记 %q", forbidden)
+		}
+	}
+	for _, want := range []string{
+		`let speedUsageView = null`,
+		`function ensureSpeedUsageView()`,
+		`SPEED_USAGE_RELEASE_MS`,
+		`root.replaceChildren()`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("速度页缺少懒加载或回收逻辑 %q", want)
 		}
 	}
 }

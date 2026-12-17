@@ -534,6 +534,25 @@ func TestMenuPanelOpenMainStillHidesPanel(t *testing.T) {
 	)
 }
 
+func TestMenuPanelVisibilityIgnoresOtherWindowEvents(t *testing.T) {
+	_, script := readMenuPanelAssets(t)
+	start := `Events.On("common:WindowShow", function (event) {`
+	index := strings.Index(script, start)
+	if index < 0 {
+		t.Fatal("面板缺少 WindowShow 处理")
+	}
+	block := script[index:]
+	end := strings.Index(block, `Events.On("common:WindowHide"`)
+	if end >= 0 {
+		block = block[:end]
+	}
+	senderCheck := strings.Index(block, `event.sender !== "panel"`)
+	setVisible := strings.Index(block, `panelVisible = true`)
+	if senderCheck < 0 || setVisible < 0 || senderCheck > setVisible {
+		t.Fatal("面板必须先确认 WindowShow 来自 panel，再更新可见状态")
+	}
+}
+
 func TestCheckinPanelNavigationCollapseAndHiddenScrollbars(t *testing.T) {
 	page, script := readMenuPanelAssets(t)
 	// 汇总三格「账号 / 今日完成 / 需处理」只做状态展示，点击不跳转主窗口。

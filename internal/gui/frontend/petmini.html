@@ -278,6 +278,10 @@
   let pet = null;
   let viewer = null;
   let viewerPetId = "";
+  let viewerReleaseTimer = 0;
+  // 迷你窗口在第一次打开时创建，此时 WindowShow 可能早于模块执行。
+  let miniVisible = true;
+  const VIEWER_RELEASE_MS = 30_000;
   let pressed = false;
   let pressStartMS = 0;
   let chargeFrame = 0;
@@ -326,7 +330,7 @@
 
   function scheduleTalk() {
     stopTalk();
-    if (!pet || isCaught(pet.id) || document.visibilityState === "hidden") return;
+    if (!miniVisible || !pet || isCaught(pet.id) || document.visibilityState === "hidden") return;
     talkTimer = setTimeout(function () {
       talkTimer = 0;
       if (!pet || isCaught(pet.id) || document.visibilityState === "hidden") return;
@@ -477,7 +481,33 @@
   // 只比对 id 会让先回来的那个在已废弃的 canvas 上再建一个 WebGL 上下文。
   let viewerGen = 0;
 
+  function cancelViewerRelease() {
+    if (!viewerReleaseTimer) return;
+    clearTimeout(viewerReleaseTimer);
+    viewerReleaseTimer = 0;
+  }
+
+  function scheduleViewerRelease() {
+    if (viewerPending) {
+      viewerGen++;
+      viewerPending = "";
+    }
+    if (!viewer || viewerReleaseTimer) return;
+    viewer.setEnabled(false);
+    viewerReleaseTimer = window.setTimeout(function () {
+      viewerReleaseTimer = 0;
+      if (miniVisible) return;
+      viewerGen++;
+      viewerPending = "";
+      if (viewer) viewer.dispose();
+      viewer = null;
+      viewerPetId = "";
+    }, VIEWER_RELEASE_MS);
+  }
+
   function ensureViewer(nextPet) {
+    if (!miniVisible) return;
+    cancelViewerRelease();
     if (viewer && viewerPetId === nextPet.id) {
       viewer.setEffectIntensity(effectIntensity());
       return;
@@ -509,7 +539,7 @@
         eyeMesh: nextPet.eyeMesh || null,
         modelRotations: [nextPet.stages[0].rotation || null],
         stage: 1,
-        enabled: true,
+        enabled: miniVisible,
         effectIntensity: effectIntensity(),
         onLoading: function (loading) {
           if (viewerPetId === nextPet.id) {
@@ -706,6 +736,10 @@
     if (!event || !event.data) return;
     renderSnapshot(asJSON(event.data));
   });
+  Events.On("tokenspeed-live-changed", function (event) {
+    if (!event || !event.data) return;
+    renderSnapshot(asJSON(event.data));
+  });
   Events.On("theme-changed", function (event) {
     applyTheme(event && event.data);
   });
@@ -726,6 +760,8 @@
   });
   Events.On("common:WindowShow", function (event) {
     if (event && event.sender && event.sender !== "petMini") return;
+    miniVisible = true;
+    cancelViewerRelease();
     if (viewer) viewer.setEnabled(true);
     refreshPet();
     scheduleTalk();
@@ -735,7 +771,8 @@
   });
   Events.On("common:WindowHide", function (event) {
     if (event && event.sender && event.sender !== "petMini") return;
-    if (viewer) viewer.setEnabled(false);
+    miniVisible = false;
+    scheduleViewerRelease();
     stopTalk();
     if (bubbleNode) bubbleNode.hidden = true;
   });

@@ -954,7 +954,7 @@ function createStageViewer(canvas, options) {
   loader.setDRACOLoader(draco);
 
   function notifyFallback() {
-    if (settings.onUnavailable) settings.onUnavailable();
+    if (!closed && settings.onUnavailable) settings.onUnavailable();
   }
 
   function renderOnce() {
@@ -1867,23 +1867,18 @@ function createStageViewer(canvas, options) {
   function dispose() {
     if (closed) return;
     closed = true;
+    loadingToken++;
     stopLoop();
     if (resizeObserver) resizeObserver.disconnect();
+    else window.removeEventListener("resize", resize);
     if (typeof document !== "undefined" && document.removeEventListener) {
       document.removeEventListener("qka-perf-changed", handlePerformanceChange);
     }
-    if (current) disposeObject(current.root);
-    if (transition) disposeObject(transition.from.root);
     effects.dispose();
-    scene.traverse(function (object) {
-      if (object.geometry) object.geometry.dispose();
-      if (object.material) {
-        if (object.material.map) object.material.map.dispose();
-        object.material.dispose();
-      }
-    });
+    disposeObject(scene);
     draco.dispose();
     characterGradient.dispose();
+    if (typeof renderer.forceContextLoss === "function") renderer.forceContextLoss();
     renderer.dispose();
   }
 
@@ -1898,6 +1893,7 @@ function createStageViewer(canvas, options) {
     document.addEventListener("qka-perf-changed", handlePerformanceChange);
   }
   canvas.addEventListener("webglcontextlost", function (event) {
+    if (closed) return;
     event.preventDefault();
     stopLoop();
     notifyFallback();

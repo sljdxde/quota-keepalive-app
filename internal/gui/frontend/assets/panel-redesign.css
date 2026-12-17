@@ -1,3 +1,13 @@
+@property --p {
+  /* 命名数字 $p：<number> 0-100，额度圆环 --p 的过渡用（脚本只写数字，
+     不写带单位字符串）。conic-gradient 里 calc(var(--p) * 1%) 使用。
+     注册后 --p 变化可过渡，圆环才能从当前位置扫到目标；不支持的 WebView
+     回退到无过渡直接落位，读数不受影响。 */
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
 :root {
   --bg: #f4f5f7;
   --card: #ffffff;
@@ -49,6 +59,10 @@
   --radius-inner: 10px;
   --radius-btn: 6px;
   --page-gap: 8px;
+  /* 动效：和 qka-ui.css 同一套曲线。enter 用于卡片/页内容入场，
+     ring 在 240ms 内把圆环扫到位。 */
+  --panel-ease: cubic-bezier(.22, .9, .24, 1);
+  --panel-ease-spring: cubic-bezier(.18, 1.4, .4, 1);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -155,16 +169,17 @@ body {
 }
 
 .head {
-  height: 45px;
-  padding: 0 8px 0 12px;
+  height: 42px;
+  padding: 0 7px 0 12px;
   border-bottom: 0;
   background: transparent;
 }
 
 .brand {
   gap: 8px;
-  font-size: var(--fs-lg);
-  letter-spacing: 0;
+  /* 品牌行从 14px 降到 13px：它是窗口名而不是页面标题，让位给内容区。 */
+  font-size: var(--fs-md);
+  letter-spacing: .01em;
 }
 
 .brand-copy {
@@ -177,24 +192,35 @@ body {
 .brand-sub {
   color: var(--muted);
   font-family: var(--font);
-  font-size: var(--fs-2xs);
+  font-size: var(--fs-3xs);
   font-weight: 500;
-  letter-spacing: .01em;
+  letter-spacing: .04em;
   line-height: 1.1;
 }
 
 .brand-tile {
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
+  width: 22px;
+  height: 22px;
+  border-radius: 6.5px;
   background:
     radial-gradient(120% 90% at 25% 10%, rgba(255,255,255,.24), transparent 56%),
     linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 50%, #0284c7));
+  transition: transform .35s var(--panel-ease-spring);
+}
+
+/* 刷新点击时给品牌徽标一个回弹，动作起点在视觉重心上。 */
+.brand-tile.spin-once {
+  animation: panel-brand-spin .55s var(--panel-ease-spring);
+}
+
+@keyframes panel-brand-spin {
+  30% { transform: scale(.9) rotate(-8deg); }
+  100% { transform: scale(1) rotate(0deg); }
 }
 
 .brand-tile svg {
-  width: 17px;
-  height: 17px;
+  width: 16px;
+  height: 16px;
 }
 
 .head .icon {
@@ -204,6 +230,19 @@ body {
   border-radius: 7px;
   color: var(--muted);
   background: transparent;
+}
+
+.head .icon svg {
+  transition: transform .3s var(--panel-ease-spring);
+}
+
+/* 刷新进行中：图标持续自旋；结束移除。perf-low 由全局 1ms 规则压掉。 */
+.head #refresh.busy svg {
+  animation: panel-refresh-spin .9s linear infinite;
+}
+
+@keyframes panel-refresh-spin {
+  to { transform: rotate(360deg); }
 }
 
 .head .icon:hover {
@@ -222,7 +261,7 @@ body {
 }
 
 .tabs {
-  margin: 4px 10px 7px;
+  margin: 2px 10px 7px;
   padding: 2px;
   gap: 2px;
   border: 0;
@@ -233,12 +272,14 @@ body {
 }
 
 .tab {
-  height: 30px;
+  height: 27px;
   gap: 5px;
   border-radius: 7px;
   color: var(--muted);
-  font-size: var(--fs-md);
+  /* 11.5px：与分组名同层。标签是导航，不应比内容更重。 */
+  font-size: var(--fs-sm);
   font-weight: 500;
+  transition: color .18s ease, background .18s ease;
 }
 
 .tab:hover {
@@ -286,13 +327,24 @@ body {
   padding-bottom: 8px;
 }
 
+/* 切页入场：内容整体上浮淡入，一次、短促、只动 transform/opacity；
+   perf-low 由全局 1ms 规则压掉，reduced-motion 单独关。 */
+.panel-page.panel-page-enter > * {
+  animation: panel-page-in .24s var(--panel-ease) both;
+}
+
+@keyframes panel-page-in {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 .summary-strip {
   grid-template-columns: 1.15fr 1fr 1fr;
   gap: 6px;
 }
 
 .summary-tile {
-  min-height: 52px;
+  min-height: 50px;
   padding: 8px 10px;
   border-radius: var(--radius-inner);
   background: var(--glass-card);
@@ -312,14 +364,16 @@ body {
 
 .summary-tile b {
   margin-top: 3px;
-  font-size: 15px;
-  font-weight: 600;
+  font-size: var(--fs-metric);
+  font-weight: 700;
   letter-spacing: -.01em;
   font-variant-numeric: tabular-nums;
 }
 
 .summary-tile b small {
+  margin-left: 1px;
   font-size: var(--fs-2xs);
+  font-weight: 500;
 }
 
 .summary-tile.attention b {
@@ -328,6 +382,12 @@ body {
 
 .summary-tile.attention.has-attention b {
   color: var(--red);
+  animation: panel-attention-pop .4s var(--panel-ease-spring);
+}
+
+@keyframes panel-attention-pop {
+  0% { transform: scale(.6); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
 }
 
 .section-label {
@@ -421,6 +481,19 @@ body {
   border-radius: var(--radius-card);
   background: var(--glass-card);
   box-shadow: var(--glass-edge);
+  transition: box-shadow .18s ease;
+}
+
+.app:hover {
+  box-shadow:
+    var(--glass-edge),
+    0 3px 10px color-mix(in srgb, var(--fg) 5%, transparent);
+}
+
+/* 展开跟着内容长：高度由 JS 折算写入，只有测量到有效值才启用过渡，
+   避免首次渲染从 0 跳变。 */
+.app.accounts-anim {
+  transition: height .26s var(--panel-ease);
 }
 
 .app-head {
@@ -466,13 +539,14 @@ body {
 }
 
 .section-label .quota-mode-toggle {
-  min-height: 22px;
+  min-height: 20px;
   padding: 0 7px;
   border: 0;
   border-radius: 999px;
   color: var(--accent);
   background: var(--accent-soft);
-  font-size: var(--fs-3xs);
+  /* 与环内读数同层：同为「口径」级徽标文字。 */
+  font-size: var(--fs-2xs);
   font-weight: 600;
   letter-spacing: 0;
   line-height: 1;
@@ -501,8 +575,8 @@ body {
 
 .summary-ring {
   --ring-color: var(--fg-2);
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -512,17 +586,25 @@ body {
       var(--ring-color) calc(var(--p, 0) * 1%),
       color-mix(in srgb, var(--fg) 8%, transparent) 0
     );
+  /* 额度读数到达时圆环从当前位置扫到目标（--p 是注册的 <number>，
+     变化可过渡）。首次渲染靠 .ring-settled 跳过。 */
+  transition: --p .5s var(--panel-ease), box-shadow .2s ease;
+}
+
+.summary-ring:not(.ring-settled) {
+  transition: none;
 }
 
 .summary-ring b {
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   display: grid;
   place-items: center;
   background: var(--card);
   color: var(--fg-2);
-  font-size: 8.5px;
+  /* 环内读数与「剩余」口径按钮同层（9.5px），不再是 8.5px 碎字。 */
+  font-size: var(--fs-2xs);
   font-weight: 600;
   line-height: 1;
   letter-spacing: -.02em;
@@ -845,8 +927,8 @@ body {
   overflow: hidden;
   margin-top: 3px;
   color: var(--fg);
-  font-size: 15px;
-  font-weight: 600;
+  font-size: var(--fs-metric);
+  font-weight: 700;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
@@ -1274,8 +1356,8 @@ body {
 }
 
 .pet-stat b {
-  font-size: 15px;
-  font-weight: 600;
+  font-size: var(--fs-metric);
+  font-weight: 700;
 }
 
 .pet-progress-head b {
@@ -1338,12 +1420,60 @@ html.platform-opaque .pet-bubble {
   .speed-hero::before {
     animation: none;
   }
-  /* 减少动态：热力格与卡片不再做颜色过渡，切页也不平滑滚动。 */
+  /* 减少动态：热力格与卡片不再做颜色过渡，切页也不平滑滚动；
+     圆环与数字变化直接落位。 */
   .speed-heatmap i,
   .pet-progress-track i {
     transition: none;
   }
+  .summary-ring,
+  .brand-tile,
+  .head .icon svg {
+    transition: none;
+    animation: none !important;
+  }
+  .summary-tile.attention.has-attention b,
+  .panel-page .app,
+  .panel-page-enter {
+    animation: none !important;
+  }
   .panel-page {
     scroll-behavior: auto;
   }
+}
+
+/* ===== 走查补充（L1 收尾）===== */
+
+/* 告警条降到正文字号：它是待办提示，不该比分组名更大，也避免在 392 宽下
+   折成三行。 */
+.panel .alert {
+  padding: 8px 11px;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+
+/* 汇总格的滚轮列是装饰：读屏只听 b 上的完整读数（aria-label 在
+   panel.js 里挂）。odometer 会重建 .roll 的内容，样式只留色彩继承。 */
+.summary-tile b .roll {
+  color: inherit;
+}
+
+/* 空状态插画式留白：列表为空时给格子一个呼吸感，不再是一张孤卡。 */
+.checkin-page .empty {
+  border-radius: var(--radius-card);
+}
+
+/* perf-low（软件渲染/省电模式）：新增动效一并降级。过渡由 perf-mode.css
+   的全局 1ms 规则覆盖，这里补上它管不到的 animation。 */
+body.perf-low .panel-page.panel-page-enter > *,
+body.perf-low .summary-tile.attention.has-attention b,
+body.perf-low .brand-tile.spin-once,
+body.perf-low .head #refresh.busy svg {
+  animation: none !important;
+}
+body.perf-low .summary-ring {
+  transition: none !important;
+}
+body.perf-low .app.accounts-anim {
+  transition: none !important;
 }

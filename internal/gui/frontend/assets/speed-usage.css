@@ -259,6 +259,43 @@
   font-weight: 700;
 }
 
+/* 圆环中央的称号图标：随称号等级换图标，激活时点亮主题色。 */
+.su-orb-title-icon {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  color: var(--ink2);
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--line) 82%, transparent);
+  pointer-events: none;
+}
+
+.su-orb-title-icon .su-orb-sigil {
+  width: 20px;
+  height: 20px;
+}
+
+.su-orb-title-icon.is-active {
+  color: var(--title-accent, var(--accent));
+  background: color-mix(in srgb, var(--card) 72%, transparent);
+  box-shadow:
+    inset 0 0 0 .5px color-mix(in srgb, var(--title-accent, var(--accent)) 26%, var(--line)),
+    0 0 10px color-mix(in srgb, var(--title-accent, var(--accent)) 18%, transparent);
+}
+
+.su-orb-title-icon.is-level-shift .su-orb-sigil {
+  animation: su-orb-sigil-in .34s cubic-bezier(.22, 1, .36, 1);
+}
+
+@keyframes su-orb-sigil-in {
+  from { opacity: 0; transform: scale(.6) rotate(-10deg); }
+  to { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+
 .su-live-main {
   display: flex;
   flex-direction: column;
@@ -1438,6 +1475,55 @@
 .su-rank-badgecol em.is-second { color: var(--accent); background: var(--accent-soft); }
 .su-rank-badgecol em.is-third { color: var(--ok); background: var(--ok-soft); }
 .su-rank-badgecol em.is-ten { color: var(--su-green); background: var(--su-green-soft); }
+.su-rank-badgecol em.is-mid { color: var(--ink2); background: var(--card2); }
+.su-rank-badgecol em.is-me { color: var(--accent-strong); background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 36%, var(--line)); }
+.su-rank-badgecol em.is-neutral { color: var(--ink3); background: var(--card); }
+
+.su-rank-source {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  min-width: 0;
+}
+
+.su-rank-source em {
+  overflow: hidden;
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink3);
+  background: var(--card);
+  font-size: var(--fs-2xs);
+  font-style: normal;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.su-rank-source em.is-real {
+  color: var(--su-green);
+  border-color: color-mix(in srgb, var(--su-green) 30%, var(--line));
+  background: var(--su-green-soft);
+}
+
+.su-rank-source em.is-mock {
+  color: var(--ink3);
+  background: var(--card2);
+}
+
+.su-rank-me-tag {
+  flex: none;
+  margin-left: 5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  color: var(--card);
+  background: var(--accent);
+  font-size: var(--fs-2xs);
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1.4;
+  vertical-align: 1px;
+}
 
 .su-rank-sub {
   overflow: hidden;
@@ -1599,8 +1685,7 @@
 }
 
 .su-rank-table-head span:nth-child(4),
-.su-rank-table-head span:nth-child(5),
-.su-rank-table-head span:nth-child(3) {
+.su-rank-table-head span:nth-child(5) {
   text-align: right;
 }
 
@@ -2103,6 +2188,30 @@
   font-size: var(--fs-xl);
 }
 
+.su-dialog-title-group {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.su-dialog-emblem {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line));
+  border-radius: 10px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 66%, var(--card));
+}
+
+.su-dialog-emblem svg {
+  width: 20px;
+  height: 20px;
+}
+
 .su-dialog-head p {
   margin: 2px 0 0;
   color: var(--ink3);
@@ -2146,6 +2255,48 @@
   border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
   border-radius: var(--r-lg);
   background: linear-gradient(135deg, var(--accent-soft), var(--card2));
+}
+
+.su-rank-banner-id {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.su-rank-banner-id .su-rank-avatar {
+  width: 40px;
+  height: 40px;
+}
+
+.su-rank-banner-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.su-rank-banner-title strong {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: var(--fs-lg);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.su-rank-banner-ranktitle {
+  flex: none;
+  overflow: hidden;
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 36%, var(--line));
+  border-radius: 999px;
+  color: var(--accent-strong);
+  background: color-mix(in srgb, var(--accent-soft) 76%, var(--card));
+  font-size: var(--fs-xs);
+  font-style: normal;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .su-rank-badge {
@@ -2594,7 +2745,8 @@
   }
 
   .su-rank-row .su-rank-badgecol,
-  .su-rank-row .su-rank-meter {
+  .su-rank-row .su-rank-meter,
+  .su-rank-row .su-rank-source {
     display: none;
   }
 
@@ -3790,7 +3942,13 @@
   .su-v3-heat-calendar .su-heat-cell,
   .su-v3-trend-card .su-chart-bar,
   .su-v3-model-card .su-provider-visual::before,
-  .su-v3-model-card .su-provider-visual::after {
+  .su-v3-model-card .su-provider-visual::after,
+  .su-orb-title-icon.is-level-shift .su-orb-sigil {
+    animation: none !important;
+    transition: none !important;
+  }
+  .su-rank-scroll.is-live-update .su-rank-row,
+  .su-rank-banner-ranktitle {
     animation: none !important;
     transition: none !important;
   }

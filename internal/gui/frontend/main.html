@@ -430,11 +430,6 @@
     background: var(--card);
     box-shadow: 0 0 0 .5px var(--line), var(--glass-shadow-soft);
   }
-  .summary .seal {
-    width: 36px; height: 36px; border-radius: 10px; flex: none;
-    display: grid; place-items: center; color: var(--accent); background: var(--accent-soft);
-  }
-  .summary .seal svg { width: 20px; height: 20px; }
   .summary .copy { min-width: 0; }
   .summary .kicker { color: var(--fg-2); font-size: var(--fs-sm); }
   .summary b { display: block; margin-top: 1px; font-size: var(--fs-xl); font-weight: 600; letter-spacing: -.015em; }
@@ -448,10 +443,8 @@
     box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--accent) 34%, var(--line));
   }
   .primary:hover { background: color-mix(in srgb, var(--accent-soft) 80%, var(--card)); }
-  .primary:active, .secondary:active, .danger:active, .app-action:active,
-  .account-actions button:active, .filters button:active { transform: scale(.97); }
-  .primary:disabled, .secondary:disabled, .danger:disabled, .app-action:disabled,
-  .account-actions button:disabled, .filters button:disabled { opacity: .55; }
+  .primary:active, .secondary:active, .danger:active, .filters button:active { transform: scale(.97); }
+  .primary:disabled, .secondary:disabled, .danger:disabled, .filters button:disabled { opacity: .55; }
   .secondary {
     height: 28px; padding: 0 10px; border: 0; border-radius: 7px;
     color: var(--fg-2); background: color-mix(in srgb, var(--card) 92%, transparent);
@@ -460,134 +453,17 @@
   .secondary:hover { color: var(--fg); background: var(--card-2); }
   .danger { height: 28px; padding: 0 10px; border: 0; border-radius: 7px; color: var(--red); background: transparent; box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--red) 28%, var(--line)); font-size: var(--fs-sm); }
   .danger:hover { background: var(--red-soft); }
-  .stack { display: flex; flex-direction: column; gap: 9px; }
   .card {
     border-radius: 13px; background: var(--card);
     box-shadow: 0 0 0 .5px var(--line), var(--glass-shadow);
     overflow: hidden;
   }
-  .app-row {
-    display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto;
-    align-items: center; gap: 14px; min-height: 64px; padding: 10px 12px;
-  }
-  .apps-provider-list {
-    display: flex; flex-direction: column; gap: 6px;
-    padding: 8px 10px 10px;
-    background: color-mix(in srgb, var(--card-2) 76%, transparent);
-  }
-  .app-item {
-    overflow: hidden; border-radius: 10px; background: var(--card);
-    box-shadow:
-      inset 0 0 0 .5px color-mix(in srgb, var(--line) 88%, transparent),
-      0 1px 2px rgba(20, 22, 30, .035);
-    transition: background .14s ease, box-shadow .14s ease;
-  }
-  .app-item:hover {
-    background: color-mix(in srgb, var(--card) 92%, var(--card-2));
-    box-shadow:
-      inset 0 0 0 .5px color-mix(in srgb, var(--line) 72%, var(--fg) 28%),
-      0 3px 10px rgba(20, 22, 30, .055);
-  }
-  .app-item.is-disabled { background: color-mix(in srgb, var(--card) 74%, var(--card-2)); }
-  .app-item.is-disabled .app-copy,
-  .app-item.is-disabled .app-count { opacity: .72; }
-  .apps-provider-group + .apps-provider-group { border-top: .5px solid var(--line-2); }
-  .apps-group-head,
-  .apps-disabled > summary {
-    display: flex; align-items: center; gap: 8px;
-    min-height: 37px; padding: 7px 14px 4px;
-    color: var(--fg-2); background: transparent;
-  }
-  .apps-group-head b,
-  .apps-disabled > summary b { color: var(--fg); font-size: var(--fs-sm); font-weight: 600; }
-  .apps-group-head small,
-  .apps-disabled > summary small {
-    display: inline-grid; min-width: 18px; height: 18px; padding: 0 5px;
-    place-items: center; border-radius: 999px;
-    color: var(--fg-2); background: var(--pill); font-size: var(--fs-xs); font-weight: 600;
-  }
-  .apps-group-spacer { flex: 1; }
-  .apps-group-note { color: var(--fg-2); font-size: var(--fs-xs); }
-  .apps-disabled > summary { cursor: pointer; list-style: none; user-select: none; }
-  .apps-disabled > summary::-webkit-details-marker { display: none; }
-  .apps-disabled > summary:hover { color: var(--fg); background: var(--pill-hover); }
-  .apps-disabled-chevron {
-    width: 12px; height: 12px; margin-left: 2px;
-    transition: transform .16s ease;
-  }
-  .apps-disabled[open] .apps-disabled-chevron { transform: rotate(180deg); }
-  .apps-enabled-empty {
-    padding: 18px 15px; color: var(--fg-2); font-size: var(--fs-sm); text-align: center;
-  }
-  .app-main { display: flex; align-items: center; gap: 11px; min-width: 0; }
-  .app-main .app-icon { width: 30px; height: 30px; border-radius: 8px; }
-  .app-main .app-icon img,
-  .app-main .app-icon .provider-glyph { width: 18px; height: 18px; }
-  .app-copy { min-width: 0; }
-  .app-copy .title { display: flex; align-items: center; gap: 7px; font-size: var(--fs-md); font-weight: 600; white-space: nowrap; }
-  .app-copy .sub {
-    margin-top: 2px; color: var(--fg-2); font-size: var(--fs-sm);
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  }
-  .app-copy .tag.good { color: var(--green); background: var(--green-soft); }
-  .app-copy .tag.off { color: var(--muted); background: var(--pill); }
-  .app-state { min-width: 84px; text-align: right; }
-  .app-status-line { display: inline-flex; align-items: center; gap: 5px; }
-  .app-status-line i { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
-  .app-status-line i.good { background: var(--green); }
-  .app-status-line i.warn { background: var(--amber); }
-  .app-state b { font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; }
-  .app-state small { display: block; margin-top: 2px; color: var(--fg-2); font-size: var(--fs-sm); white-space: nowrap; }
-  .app-state.good b { color: var(--green); }
-  .app-state.warn b { color: var(--amber); }
-  .app-state.bad b { color: var(--red); }
-  .app-count { min-width: 58px; color: var(--fg); font-size: var(--fs-sm); text-align: right; white-space: nowrap; }
-  .app-count small { display: block; margin-top: 2px; color: var(--fg-2); font-size: var(--fs-xs); }
-  .app-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 5px; }
-  .app-expand {
-    width: 26px; height: 26px; padding: 0; border: 0; border-radius: 7px;
-    display: grid; place-items: center; color: var(--muted); background: transparent;
-  }
-  .app-expand:hover { color: var(--fg); background: var(--pill); }
-  .app-expand svg { width: 12px; height: 12px; transition: transform .16s ease; }
-  .app-item.expanded .app-expand svg { transform: rotate(180deg); }
-  .app-detail {
-    display: flex; align-items: center; justify-content: flex-end; gap: 6px;
-    padding: 8px 12px 9px; border-top: .5px solid var(--line-2);
-    background: color-mix(in srgb, var(--card-2) 72%, transparent);
-  }
-  .app-detail[hidden] { display: none; }
-  .app-detail .copy {
-    flex: 1; min-width: 0; color: var(--muted); font-size: var(--fs-xs);
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  }
-  .app-action {
-    height: 27px; padding: 0 9px; border: 0; border-radius: 7px;
-    color: var(--fg-2); background: var(--card);
-    box-shadow: inset 0 0 0 .5px var(--line); font-size: var(--fs-sm); white-space: nowrap;
-  }
-  .app-action:hover { color: var(--fg); background: var(--card-2); }
-  .account-group-head {
-    display: flex; align-items: center; gap: 10px;
-    width: 100%; min-height: 48px; padding: 8px 13px;
-    border: 0; border-bottom: .5px solid var(--line-2);
-    color: var(--fg); background: var(--card-2);
-    font: inherit; text-align: left; cursor: pointer; user-select: none;
-  }
-  .account-group-head:hover { background: color-mix(in srgb, var(--card-2) 82%, var(--pill)); }
-  .account-group-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-  .account-group-head .copy { flex: 1; min-width: 0; }
-  .account-group-head b { display: block; font-size: var(--fs-lg); font-weight: 600; }
-  .account-group-head small { display: block; margin-top: 1px; color: var(--fg-2); font-size: var(--fs-sm); }
   .group-collapse {
     width: 27px; height: 27px; padding: 0; border: 0; border-radius: 7px;
     display: grid; place-items: center; flex: none;
     color: var(--muted); background: transparent; pointer-events: none;
   }
   .group-collapse svg { width: 13px; height: 13px; transition: transform .16s ease; }
-  .account-group.collapsed .group-collapse svg { transform: rotate(-90deg); }
-  .account-group-body { min-width: 0; }
-  .account-group.collapsed .account-group-body { display: none; }
   .account-card { padding: 11px 13px; }
   /* 账号卡 v2（design/win-ui/account-card-v2.html 定稿）：
      名称行（状态点 + 账号名 + 备注胶囊 + 右侧自动开关）
@@ -843,11 +719,6 @@
   .acct-remark-hint { margin: 8px 0 0; color: var(--muted); font-size: var(--fs-xs); line-height: 1.5; }
   .account-card + .account-card { border-top: .5px solid var(--line-2); }
   .account-card.bad { background: var(--red-soft); }
-  .status-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--faint); }
-  .status-dot.good { background: var(--green); }
-  .status-dot.warn { background: var(--amber); }
-  .status-dot.bad { background: var(--red); }
-  .account-meta { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
   .switch {
     position: relative; width: 34px; height: 20px; border: 0; border-radius: 999px;
     background: var(--faint); flex: none; transition: background .15s ease;
@@ -860,27 +731,6 @@
   .switch[aria-checked="true"] { background: var(--accent); }
   .switch[aria-checked="true"]::after { transform: translateX(14px); }
   .switch:disabled { opacity: .55; }
-  .account-detail { margin-top: 9px; padding-top: 9px; border-top: .5px solid var(--line-2); }
-  .op-line { display: flex; align-items: baseline; gap: 7px; font-size: var(--fs-sm); line-height: 1.5; }
-  .op-line + .op-line { margin-top: 4px; }
-  .op-line .hint { color: var(--fg-2); font-size: var(--fs-sm); }
-  .account-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
-  .account-actions button { min-height: 28px; padding: 0 10px; font-size: var(--fs-sm); }
-  .account-actions button[hidden] { display: none; }
-  .provider-history {
-    display: grid; gap: 5px; margin-top: 9px; padding: 10px 11px;
-    border-radius: 9px; color: var(--fg-2); background: var(--card-2);
-    font-size: var(--fs-xs); line-height: 1.42;
-  }
-  .provider-history b { color: var(--fg); font-size: var(--fs-sm); }
-  .provider-history small, .provider-history-line { overflow-wrap: anywhere; }
-  .provider-account-empty {
-    margin: 10px 12px 0; padding: 13px 14px;
-    border-radius: 9px; color: var(--fg-2); background: var(--card-2);
-    box-shadow: inset 0 0 0 .5px var(--line-2);
-    font-size: var(--fs-sm); line-height: 1.5;
-  }
-  .provider-account-empty b { display: block; margin-bottom: 2px; color: var(--fg); font-size: var(--fs-md); }
   .provider-model-panel {
     margin: 10px 12px 12px; padding: 10px 11px;
     border-radius: 9px; background: var(--card-2);
@@ -996,16 +846,6 @@
   @media (prefers-reduced-motion: reduce) {
     .model-test-dot[data-test-state="testing"] { animation: none; opacity: .8; }
   }
-  .provider-group-footer {
-    display: flex; align-items: center; gap: 8px;
-    padding: 9px 12px; border-top: .5px solid var(--line-2);
-    background: color-mix(in srgb, var(--card-2) 58%, transparent);
-  }
-  .provider-group-footer .note { flex: 1; min-width: 0; color: var(--muted); font-size: var(--fs-xs); }
-  .provider-group-footer .app-action.primary-outline {
-    color: var(--accent); background: var(--accent-soft);
-    box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--accent) 34%, var(--line));
-  }
   .empty {
     padding: 34px 20px; border-radius: 13px; color: var(--fg-2);
     background: var(--card);
@@ -1021,9 +861,6 @@
     color: var(--muted); font-size: var(--fs-sm); line-height: 1.45;
     text-align: left; word-break: break-word;
   }
-  .accounts-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin: 0 0 10px; }
-  .accounts-toolbar .collapse-all { margin-left: auto; }
-  .accounts-toolbar .label { color: var(--fg-2); font-size: var(--fs-sm); }
   .select-shell {
     position: relative; display: inline-flex; min-width: 0;
   }
@@ -1045,40 +882,10 @@
     background: var(--card-2);
     box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--line) 64%, var(--fg) 36%);
   }
-  .provider-picker-shell { min-width: 210px; }
-  .provider-picker { min-width: 210px; }
-  .provider-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 5px; }
-  .provider-source { margin-top: 8px; color: var(--muted); font-size: var(--fs-sm); }
   .account-card {
     scroll-margin-block: 92px;
     transition: background .18s ease, box-shadow .18s ease;
   }
-  .account-card.is-target {
-    position: relative;
-    z-index: 1;
-    background: color-mix(in srgb, var(--accent-soft) 82%, var(--card));
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, var(--line));
-  }
-  .account-card.is-target.bad {
-    background: color-mix(in srgb, var(--red-soft) 88%, var(--card));
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--red) 36%, var(--line));
-  }
-  .history-panel {
-    margin-top: 9px; padding-top: 9px; border-top: .5px solid var(--line-2);
-  }
-  .history-panel[hidden] { display: none; }
-  .history-head { display: flex; align-items: center; gap: 7px; margin-bottom: 7px; }
-  .history-head b { font-size: var(--fs-sm); }
-  .history-head .spacer { flex: 1; }
-  .history-list { display: flex; flex-direction: column; gap: 5px; }
-  .history-row {
-    display: grid; grid-template-columns: 94px minmax(0, 1fr) auto;
-    gap: 8px; align-items: baseline; padding: 6px 8px; border-radius: 7px;
-    color: var(--fg-2); background: var(--card-2); font-size: var(--fs-xs);
-  }
-  .history-row time { color: var(--muted); }
-  .history-row .history-msg { min-width: 0; overflow-wrap: anywhere; }
-  .history-row .history-state { color: var(--fg); font-weight: 600; white-space: nowrap; }
   .provider-login-dialog {
     width: min(520px, calc(100vw - 24px)); max-height: min(720px, calc(100vh - 24px));
     padding: 0; border: 0; border-radius: 16px; color: var(--fg);
@@ -1096,27 +903,10 @@
     color: var(--muted); background: transparent;
   }
   .provider-login-body { max-height: 480px; overflow: auto; }
-  .login-methods { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
-  .login-methods button {
-    min-height: 31px; padding: 0 10px; border: 0; border-radius: 8px;
-    color: var(--fg-2); background: var(--pill); box-shadow: inset 0 0 0 .5px var(--line);
-    font-size: var(--fs-sm);
-  }
-  .login-methods button.on { color: var(--accent); background: var(--accent-soft); box-shadow: none; }
-  .login-field { display: grid; gap: 5px; margin: 10px 0; }
-  .login-field label { color: var(--fg-2); font-size: var(--fs-sm); font-weight: 600; }
-  .login-field input {
-    width: 100%; height: 34px; padding: 0 10px; border: 0; border-radius: 8px;
-    color: var(--fg); background: var(--card-2); box-shadow: inset 0 0 0 .5px var(--line);
-  }
-  .login-note { margin: 8px 0; padding: 8px 10px; border-radius: 8px; color: var(--fg-2); background: var(--blue-soft); font-size: var(--fs-sm); line-height: 1.5; }
-  .login-note.error { color: var(--red); background: var(--red-soft); }
-  .login-note.success { color: var(--green); background: var(--green-soft); }
   .provider-login-foot { display: flex; justify-content: flex-end; gap: 7px; border-top: .5px solid var(--line-2); }
   .message { margin: 0 0 10px; padding: 8px 11px; border-radius: 9px; color: var(--red); background: var(--red-soft); font-size: var(--fs-sm); }
   .message.success { color: var(--green); background: var(--green-soft); }
   .message.pending { color: var(--amber); background: var(--amber-soft); }
-  .table-card { overflow: hidden; }
   table { width: 100%; border-collapse: collapse; }
   th, td { text-align: left; padding: 9px 11px; border-bottom: .5px solid var(--line-2); font-size: var(--fs-sm); }
   th { color: var(--fg-2); background: var(--card-2); font-size: var(--fs-sm); font-weight: 600; }
@@ -1905,14 +1695,6 @@
     background: color-mix(in srgb, var(--card-2) 62%, transparent);
   }
   .settings-schedule-head .settings-copy { min-width: 0; }
-  .settings-schedule-controls {
-    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px; padding: 13px 15px 14px;
-    border-bottom: .5px solid var(--line-2);
-  }
-  .settings-schedule-controls label { display: grid; gap: 5px; min-width: 0; }
-  .settings-schedule-controls small { color: var(--muted); font-size: var(--fs-xs); }
-  .settings-schedule-controls .settings-select { height: 32px; }
   .settings-status {
     display: grid; grid-template-columns: 104px minmax(0, 1fr);
     gap: 7px 12px; margin: 0; padding: 12px 15px 15px;
@@ -1923,7 +1705,6 @@
   .settings-status .error { color: var(--red); }
   .settings-status + .settings-row { border-top: .5px solid var(--line-2); }
   .settings-schedule > .settings-row:first-of-type { border-bottom: 0; }
-  .section-title { margin: 16px 0 7px; color: var(--fg-2); font-size: var(--fs-sm); font-weight: 600; }
   .footnote { margin: 10px 4px 0; color: var(--fg-2); font-size: var(--fs-sm); }
   .footnote b { color: var(--fg); font-weight: 600; }
   .schedule-strip {
@@ -1964,152 +1745,16 @@
     background: linear-gradient(90deg, transparent, rgba(255,255,255,.56), transparent);
     pointer-events: none;
   }
-  /* 速度页 hero 的球体：与悬浮球同一个渲染核（agent-speed 的丝绸核心 +
-     36 段 LED 环 + 彗星），特效强度按规格降到「柔和」——它是一块常驻仪表，
-     不该比悬浮球还吵。 */
-  /* 容器 = 1.9 × 球径：渲染核把光晕、彗星与火花画到球外，容器小会裁掉。 */
-  .speed-orb {
-    position: relative; width: 213px; height: 213px;
-    display: grid; place-items: center;
-  }
-  .speed-orb canvas {
-    position: absolute; left: 50%; top: 50%;
-    transform: translate(-50%, -50%);
-    pointer-events: none;
-  }
-  .speed-primary { min-width: 0; position: relative; z-index: 1; }
-  .speed-kicker {
-    display: flex; align-items: center; gap: 7px;
-    color: var(--fg-2); font-size: var(--fs-sm); font-weight: 600;
-  }
-  .speed-live-dot {
-    width: 6px; height: 6px; border-radius: 50%;
-    background: var(--faint); box-shadow: 0 0 0 3px color-mix(in srgb, var(--faint) 11%, transparent);
-  }
-  .speed-hero.active .speed-live-dot {
-    background: var(--green);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 14%, transparent);
-    animation: speed-pulse 1.2s ease-in-out infinite;
-  }
   @keyframes speed-pulse {
     50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--green) 4%, transparent); }
   }
-  @media (prefers-reduced-motion: reduce) {
-    .speed-hero.active .speed-live-dot { animation: none; }
-  }
-  .speed-readout { display: flex; align-items: baseline; gap: 9px; margin-top: 10px; }
-  .speed-number {
-    min-width: 1.6ch;
-    font-size: clamp(40px, 5.6vw, 56px); line-height: .94; font-weight: 700;
-    letter-spacing: -.04em; font-variant-numeric: tabular-nums;
-    /* 与悬浮球同一套数字字体（agent-speed 原型的 readout 字体栈）。 */
-    font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
-  }
-  .speed-number.is-ticking { animation: speed-tick .2s cubic-bezier(.2,.8,.2,1); }
   @keyframes speed-tick {
     40% { opacity: .68; transform: translateY(-1px); }
   }
-  .speed-unit {
-    color: var(--fg-2); font-size: var(--fs-lg); font-weight: 600; letter-spacing: .04em;
-    font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
-  }
-  /* 36 段 LED 条：段色取自身位置的热谱（与球体同一套），今日峰值用
-     一条金线标出，破纪录时数字闪「今日新高」。 */
-  .speed-gauge { margin-top: 12px; max-width: 470px; }
-  .speed-gauge-track { position: relative; }
-  .speed-gauge-track canvas {
-    display: block; width: 100%; height: 14px;
-  }
-  .speed-peak-flag {
-    position: absolute; top: -15px; transform: translateX(-50%);
-    color: var(--amber); font: 600 9px/1 var(--code);
-    letter-spacing: .02em; white-space: nowrap; pointer-events: none;
-    opacity: 0; transition: opacity .25s ease;
-  }
-  .speed-peak-flag.show { opacity: 1; }
-  .speed-gauge-scale {
-    display: flex; justify-content: space-between;
-    margin-top: 7px; color: var(--muted); font: 9px/1.2 var(--code);
-  }
-  .speed-title-line {
-    display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 15px;
-    color: var(--muted); font-size: var(--fs-sm);
-  }
-  .speed-title-line {
-    min-height: 36px;
-  }
-  .speed-title-badge {
-    position: relative; overflow: hidden;
-    min-height: 40px; padding: 5px 11px 5px 7px; border-radius: 11px;
-    display: inline-flex; align-items: center; gap: 9px;
-    color: var(--title-accent);
-    background: transparent;
-    box-shadow: none;
-    transition: transform .24s ease;
-  }
-  .speed-title-badge b { color: var(--title-accent-strong); font-size: var(--fs-3xl); line-height: 1.1; font-weight: 700; letter-spacing: -.025em; }
-  .speed-title-badge small {
-    margin: 0;
-    padding-left: 8px; border-left: .5px solid var(--line);
-    color: var(--fg-2); font-size: var(--fs-sm);
-  }
-  .speed-title-icon { width: 30px; height: 30px; flex: none; display: grid; place-items: center; }
-  .speed-title-picker {
-    margin-left: auto; height: 31px; padding: 0 10px; border: 0;
-    border-radius: 8px; color: var(--fg-2); background: transparent;
-    box-shadow: inset 0 0 0 .5px var(--line); font-size: var(--fs-sm); font-weight: 500;
-    display: inline-flex; align-items: center; gap: 5px;
-  }
-  .speed-title-picker:hover { color: var(--fg); background: var(--pill-hover); }
-  .speed-title-picker svg { width: 12px; height: 12px; }
-  .speed-sub { margin-top: 10px; color: var(--fg-2); font-size: var(--fs-sm); line-height: 1.5; }
-  /* 主窗口大数字的滚轮：字号由 .speed-number 决定。letter-spacing 与
-     line-height 必须归零/归 1，否则每列宽度和字形推进对不上、滚不到位。 */
-  .speed-number.roll {
-    display: inline-flex;
-    align-items: flex-start;
-    line-height: 1;
-    letter-spacing: 0;
-    font-variant-numeric: tabular-nums;
-  }
 
-  .speed-rank-panel {
-    position: relative; z-index: 1; min-width: 0;
-    display: grid; align-content: center; justify-items: stretch; gap: 8px;
-    padding: 0;
-    border-radius: 12px;
-    background: transparent;
-    box-shadow: none;
-    overflow: hidden;
-  }
-  .speed-rank-head {
-    display: flex; align-items: center; justify-content: space-between;
-    color: var(--muted); font-size: var(--fs-2xs); font-weight: 600;
-    letter-spacing: .08em; text-transform: uppercase;
-  }
-  .speed-rank-head b {
-    color: var(--fg-2); font: 650 11px/1 var(--code);
-    letter-spacing: .02em;
-  }
-  .speed-rank-icon {
-    position: relative;
-    min-height: 62px;
-    display: grid; place-items: center;
-    border-radius: 10px;
-    background: none;
-    box-shadow: none;
-    overflow: visible;
-  }
   #speed-orb-icon {
     position: relative; z-index: 1;
     display: grid; place-items: center;
-  }
-  .speed-rank-icon .title-rank-mark {
-    --title-rank-size: 40px;
-    padding: 2px;
-  }
-  .speed-rank-icon .title-rank-sigil {
-    width: 46%; height: 46%;
   }
   .title-icon {
     display: grid; place-items: center; color: inherit;
@@ -2455,19 +2100,26 @@
     width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 9px;
     color: var(--title-accent); background: var(--title-accent-soft);
   }
-  .title-dialog-mark svg { width: 16px; height: 16px; }
+  .title-dialog-mark svg { width: 17px; height: 17px; }
   .title-dialog-copy { flex: 1; min-width: 0; }
   .title-dialog-copy h2 { margin: 0; font-size: var(--fs-lg); line-height: 1.25; font-weight: 600; }
   .title-dialog-copy p { margin: 4px 0 0; color: var(--fg-2); font-size: var(--fs-sm); line-height: 1.45; }
   .title-dialog-close {
-    width: 28px; height: 28px; border: 0; border-radius: 7px; color: var(--muted); background: transparent;
+    width: 28px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 7px;
+    appearance: none; -webkit-appearance: none;
+    display: grid; place-items: center;
+    color: var(--muted); background: var(--card);
   }
   .title-dialog-close:hover { color: var(--fg); background: var(--pill); }
+  .title-dialog-close:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--title-accent) 28%, transparent);
+  }
   .title-dialog-close svg { width: 14px; height: 14px; }
   .title-dialog-body {
     padding: 12px 16px 14px; overflow: auto;
-    display: grid; grid-template-columns: 188px minmax(0, 1fr); gap: 12px;
-    align-items: start;
+    display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 14px;
+    align-items: stretch;
   }
   .title-dialog-foot {
     padding: 10px 16px 12px; display: flex; justify-content: flex-end; gap: 7px;
@@ -2493,7 +2145,7 @@
   .title-picker-rail-label small { color: var(--muted); font-size: var(--fs-2xs); font-weight: 500; }
   .title-theme-grid { display: grid; grid-template-columns: minmax(0,1fr); gap: 2px; }
   .title-theme-card {
-    min-width: 0; min-height: 43px; padding: 5px 8px; border: 0; border-radius: 7px;
+    min-width: 0; min-height: 47px; padding: 5px 8px; border: 0; border-radius: 7px;
     display: flex; align-items: center; gap: 9px;
     color: var(--fg-2); background: transparent; text-align: left;
     transition: color .15s ease, background .15s ease, box-shadow .15s ease;
@@ -2505,8 +2157,7 @@
   .title-theme-card.on {
     color: var(--fg); background: var(--card);
     box-shadow:
-      inset 2px 0 color-mix(in srgb, var(--title-accent) 72%, var(--line)),
-      inset 0 0 0 .5px var(--line-2),
+      inset 0 0 0 1.5px color-mix(in srgb, var(--title-accent) 48%, var(--line-2)),
       0 1px 3px color-mix(in srgb, var(--fg) 5%, transparent);
   }
   .title-theme-glyph {
@@ -2516,9 +2167,9 @@
   .title-theme-card.on .title-theme-glyph { color: var(--title-accent); }
   .title-theme-glyph .title-rank-mark { --title-rank-size: 27px; padding: 1px; }
   .title-theme-copy { min-width: 0; flex: 1; }
-  .title-theme-copy b { display: block; font-size: var(--fs-lg); font-weight: 600; }
+  .title-theme-copy b { display: block; font-size: var(--fs-sm); font-weight: 600; }
   .title-theme-copy small {
-    display: block; margin-top: 1px; color: var(--muted); font-size: var(--fs-xs);
+    display: block; margin-top: 1px; color: var(--muted); font-size: var(--fs-2xs); line-height: 1.35;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .title-theme-dot {
@@ -2530,6 +2181,7 @@
   }
   .title-ladder {
     margin-top: 0; overflow: hidden; border-radius: 11px;
+    display: flex; flex-direction: column;
     background: color-mix(in srgb, var(--card) 90%, transparent);
     box-shadow: inset 0 0 0 .5px var(--line);
   }
@@ -2550,7 +2202,7 @@
   .title-ladder-head b { font-size: var(--fs-lg); font-weight: 600; }
   .title-ladder-head small { color: var(--muted); font-size: var(--fs-xs); }
   .title-ladder-head .spacer { flex: 1; }
-  .title-ladder-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .title-ladder-grid { display: grid; flex: 1; grid-template-columns: repeat(2, minmax(0,1fr)); grid-auto-rows: 1fr; align-content: stretch; }
   .title-level-row {
     min-width: 0; min-height: 41px; padding: 5px 8px; display: grid;
     grid-template-columns: 25px 23px minmax(62px,1fr) auto; align-items: center; gap: 7px;
@@ -2560,7 +2212,7 @@
   .title-level-row:nth-child(2n) { border-left: .5px solid var(--line-2); }
   .title-level-row.current {
     background: color-mix(in srgb, var(--title-accent-soft) 46%, transparent);
-    box-shadow: inset 2px 0 color-mix(in srgb, var(--title-accent) 72%, var(--line));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--title-accent) 30%, var(--line-2));
   }
   .title-level-no { color: var(--muted); font: 560 10px/1.2 var(--code); font-variant-numeric: tabular-nums; }
   .title-level-icon {
@@ -2568,9 +2220,11 @@
     color: var(--title-icon-muted); background: transparent; box-shadow: none;
   }
   .title-level-row.current .title-level-icon {
-    color: var(--title-accent); background: transparent; box-shadow: none;
+    color: var(--title-accent);
+    background: color-mix(in srgb, var(--title-accent-soft) 82%, transparent);
+    border-radius: 50%;
   }
-  .title-level-icon .title-rank-mark { --title-rank-size: 20px; padding: 1px; }
+  .title-level-icon .title-ladder-sigil { width: 15px; height: 15px; }
   .title-level-name { min-width: 0; font-size: var(--fs-lg); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .title-level-speed { color: var(--muted); font: 10px/1.2 var(--code); font-variant-numeric: tabular-nums; white-space: nowrap; }
   html[data-theme="dark"] .title-picker-rail {
@@ -2587,84 +2241,6 @@
       background: color-mix(in srgb, var(--card) 88%, var(--title-accent-soft));
     }
   }
-  .speed-rank-caption {
-    display: grid; gap: 3px; text-align: center;
-  }
-  .speed-rank-caption b { color: var(--fg); font-size: var(--fs-xl); line-height: 1.2; font-weight: 600; }
-  .speed-rank-caption span { color: var(--muted); font-size: var(--fs-2xs); }
-  .speed-rank-caption #speed-rank-theme { color: var(--title-accent); font-size: var(--fs-xs); font-weight: 600; }
-  /* ===== 称号展示动效 =====
-     常驻动画只动 transform/opacity；升级瞬间的进度环渐变、称号卡扫光、
-     等级数字上浮、图标弹入、火花扩散都是一次性，1.2s 内结束。
-     没有 rAF 循环；窗口隐藏时暂停常驻动画。 */
-  .speed-rank-icon::before {
-    content: ""; position: absolute; left: 50%; top: 50%;
-    width: 78px; height: 78px; margin: -39px 0 0 -39px; border-radius: 50%;
-    background: radial-gradient(circle,
-      color-mix(in srgb, var(--title-accent) 22%, transparent),
-      transparent 68%);
-    animation: speed-rank-glow 4.6s ease-in-out infinite;
-    pointer-events: none; z-index: 0;
-  }
-  .speed-rank-icon .title-rank-mark::after {
-    content: ""; position: absolute; inset: -7px; border-radius: 50%;
-    background: radial-gradient(circle at 50% 0,
-      var(--title-accent) 0 2.1px,
-      color-mix(in srgb, var(--title-accent) 42%, transparent) 2.6px,
-      transparent 3.6px);
-    animation: speed-rank-orbit 5.8s linear infinite;
-    pointer-events: none;
-  }
-  .speed-rank-icon .title-rank-mark { animation: speed-rank-float 4.8s ease-in-out infinite; }
-  .speed-title-badge { animation: speed-badge-float 5.6s ease-in-out infinite; }
-  .speed-title-badge::after {
-    content: ""; position: absolute; top: -70%; bottom: -70%; left: -55%; width: 38%;
-    background: linear-gradient(100deg, transparent, rgba(255,255,255,.55), transparent);
-    transform: skewX(-18deg) translateX(0);
-    opacity: 0; pointer-events: none;
-    animation: speed-badge-sheen 5.2s ease-in-out infinite;
-  }
-  .speed-title-icon .title-rank-mark { animation: speed-title-breathe 4.2s ease-in-out infinite; }
-
-  /* 升级瞬间：面板柔光 + 扫光、双层扩散环、10 颗火花、等级/图标弹入 */
-  .speed-rank-panel::before {
-    content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0;
-    background: radial-gradient(circle at 50% 38%,
-      color-mix(in srgb, var(--title-accent) 24%, transparent),
-      transparent 62%);
-    opacity: 0;
-  }
-  .speed-rank-panel::after {
-    content: ""; position: absolute; inset: -25%; pointer-events: none; z-index: 3;
-    background: linear-gradient(100deg, transparent 38%, rgba(255,255,255,.34) 50%, transparent 62%);
-    transform: translateX(-135%) skewX(-12deg);
-    opacity: 0;
-  }
-  .speed-rank-panel.is-levelup::before { animation: speed-panel-glow 1s ease-out; }
-  .speed-rank-panel.is-levelup::after { animation: speed-panel-sheen .85s ease-out; }
-
-  .rank-burst { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
-  .rank-burst .ring {
-    position: absolute; left: 50%; top: 50%; width: 36px; height: 36px; margin: -18px 0 0 -18px;
-    border-radius: 50%;
-    border: 2px solid color-mix(in srgb, var(--title-accent) 72%, transparent);
-    opacity: 0;
-  }
-  .rank-burst .ring.r2 {
-    border-width: 1px;
-    border-color: color-mix(in srgb, var(--title-accent) 42%, transparent);
-  }
-  .rank-burst .spark {
-    position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px;
-    border-radius: 50%; background: var(--title-accent);
-    opacity: 0; transform: rotate(var(--a)) translateY(-6px) scale(.7);
-  }
-  .speed-rank-panel.is-levelup .rank-burst .ring.r1 { animation: speed-rank-burst .95s cubic-bezier(.2,.7,.2,1); }
-  .speed-rank-panel.is-levelup .rank-burst .ring.r2 { animation: speed-rank-burst .95s cubic-bezier(.2,.7,.2,1) .1s; }
-  .speed-rank-panel.is-levelup .rank-burst .spark { animation: speed-rank-spark .9s ease-out; animation-delay: var(--d, 0ms); }
-  .speed-title-badge.is-levelup { animation: speed-badge-pop .7s cubic-bezier(.2,.8,.2,1); }
-  .speed-rank-panel.is-levelup .title-rank-sigil { animation: speed-sigil-pop .62s cubic-bezier(.2,.8,.2,1); }
-  .speed-rank-panel.is-levelup .speed-rank-head b { animation: speed-level-rise .58s cubic-bezier(.2,.8,.2,1); }
 
   @keyframes speed-rank-glow {
     0%, 100% { opacity: .35; transform: scale(.92); }
@@ -2713,84 +2289,7 @@
     18% { opacity: .85; }
     100% { opacity: 0; transform: translateX(135%) skewX(-12deg); }
   }
-  body.app-hidden .speed-title-badge,
-  body.app-hidden .speed-title-badge::after,
-  body.app-hidden .speed-title-icon .title-rank-mark,
-  body.app-hidden .speed-rank-icon::before,
-  body.app-hidden .speed-rank-icon .title-rank-mark,
-  body.app-hidden .speed-rank-icon .title-rank-mark::after {
-    animation-play-state: paused;
-  }
 
-  @media (prefers-reduced-motion: reduce) {
-    .speed-number.is-ticking,
-    .speed-title-badge,
-    .speed-title-badge::after,
-    .speed-title-badge.is-levelup,
-    .speed-title-icon .title-rank-mark,
-    .speed-rank-icon::before,
-    .speed-rank-icon .title-rank-mark,
-    .speed-rank-icon .title-rank-mark::after,
-    .speed-rank-panel.is-levelup::before,
-    .speed-rank-panel.is-levelup::after,
-    .speed-rank-panel.is-levelup .rank-burst .ring,
-    .speed-rank-panel.is-levelup .rank-burst .spark,
-    .speed-rank-panel.is-levelup .title-rank-sigil,
-    .speed-rank-panel.is-levelup .speed-rank-head b { animation: none; }
-    .speed-gauge-fill,
-    .speed-gauge-marker { transition: none; }
-  }
-  .metric-grid {
-    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0; margin-bottom: 12px; padding: 6px 0;
-    border-radius: 12px; background: color-mix(in srgb, var(--card-2) 72%, transparent);
-    box-shadow: inset 0 0 0 .5px var(--line-2);
-  }
-  .metric-card {
-    min-width: 0; min-height: 58px; padding: 10px 18px;
-    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; gap: 3px 14px;
-    background: transparent; box-shadow: none;
-  }
-  .metric-card + .metric-card { border-left: .5px solid var(--line-2); }
-  /* 三张卡片共享一行时，窄窗口（150% 缩放的笔记本内容区常只有 600~1000 CSS px）
-     里标签/提示很容易顶到卡片右边界。统一单行 + 省略号：宁可截断也不溢出，
-     既不压住数值，也不会看起来「字体超过边界」。 */
-  .metric-card .label {
-    min-width: 0; color: var(--fg-2); font-size: var(--fs-xs); font-weight: 600;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  }
-  .metric-card .value {
-    grid-column: 2; grid-row: 1 / span 2; align-self: center; justify-self: end;
-    /* 数值绝不截断/换行：它是这一格的信息本体（38.1k、1.00k、3 之类），
-       截成 "3…" 比溢出更糟。空间不够时由左边的标签/提示让位。 */
-    margin-top: 0; font-size: var(--fs-2xl); line-height: 1.05; font-weight: 600;
-    letter-spacing: -.03em; font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-  .metric-card .hint {
-    min-width: 0; margin-top: 0; color: var(--muted); font-size: var(--fs-2xs);
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  }
-  /* 窗口不够宽时提前切单列：三列并排在 ~1000 CSS px 以下会挤到文字贴边。 */
-  @media (max-width: 1080px) {
-    .metric-grid { grid-template-columns: 1fr; padding: 4px 0; }
-    .metric-card + .metric-card { border-left: 0; border-top: .5px solid var(--line-2); }
-  }
-  .speed-source-name {
-    display: flex; align-items: center; gap: 8px; font-weight: 600;
-    min-width: 0;
-  }
-  /* 会话名可能是很长的项目名：单元格内单行显示，超出用省略号，完整名看 title。 */
-  .speed-sessions td:first-child .speed-source-name {
-    max-width: 260px;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  .speed-source-name i {
-    width: 7px; height: 7px; border-radius: 50%; background: var(--faint);
-  }
-  .speed-source-name i.active { background: var(--green); }
   .source-logo {
     width: 22px; height: 22px; border-radius: 6px; display: inline-grid; place-items: center;
     flex: none; color: var(--fg-2); background: color-mix(in srgb, var(--pill) 88%, transparent);
@@ -2800,10 +2299,6 @@
   .source-logo img { width: 14px; height: 14px; object-fit: contain; display: block; }
   .source-logo .provider-glyph {
     width: 14px; height: 14px; display: block; background: currentColor;
-  }
-  .speed-idle-hint td {
-    padding: 9px 12px; color: var(--muted); font-size: var(--fs-xs);
-    border-top: .5px dashed var(--line-2);
   }
   .source-logo.dsh { color: #4d6bfe; background: #eef1ff; }
   html[data-theme="dark"] .source-logo.dsh { color: #9db0ff; background: #232a45; }
@@ -2818,7 +2313,6 @@
   .window .summary,
   .window .card,
   .window .schedule-strip,
-  .window .metric-card,
   .window .settings-card,
   .window .settings-schedule,
   .window .provider-login-dialog,
@@ -2861,41 +2355,20 @@
     }
     .summary .stats { display: none; }
     .summary .meta { grid-column: 3; }
-    .app-row { grid-template-columns: minmax(0,1fr) auto auto; gap: 8px; }
-    .app-count { display: none; }
-    .account-meta { align-items: flex-end; }
     table { table-layout: fixed; }
     th, td { overflow-wrap: anywhere; }
     .filters input { width: 100%; min-width: 0; }
     .filters .select-shell { width: 100%; min-width: 0; flex: 1 1 130px; }
     .filters input, .filters select { flex: 1 1 130px; }
     .speed-hero { grid-template-columns: minmax(0, 1fr) 142px; padding: 20px; }
-    .speed-rank-icon .title-rank-mark { --title-rank-size: 40px; }
   }
   @media (max-width: 700px) {
     .brand { display: none; }
   }
   @media (max-width: 620px) {
-    .app-row { grid-template-columns: minmax(0,1fr) auto; }
-    .app-state { display: none; }
-    .account-group-head > .pill { display: none; }
-    .provider-group-footer { align-items: flex-end; flex-wrap: wrap; }
-    .provider-group-footer .note { flex-basis: 100%; }
     .summary .meta { display: none; }
     .summary { grid-template-columns: auto minmax(0, 1fr); }
     .speed-hero { grid-template-columns: 1fr; gap: 16px; padding: 18px; }
-    .speed-rank-panel {
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: center;
-      padding: 9px 11px;
-    }
-    .speed-rank-head { grid-column: 1; }
-    .speed-rank-icon {
-      grid-column: 2; grid-row: 1 / span 2;
-      min-height: 48px; padding: 0 6px;
-    }
-    .speed-rank-icon .title-rank-mark { --title-rank-size: 34px; }
-    .speed-rank-caption { grid-column: 1; text-align: left; }
     /* 单列规则由上面的 max-width:1080px 统一处理，这里不再重复。 */
     dialog.title-dialog { width: calc(100vw - 20px); max-height: calc(100vh - 20px); }
     .title-dialog-head, .title-dialog-body, .title-dialog-foot { padding-left: 12px; padding-right: 12px; }
@@ -3099,110 +2572,6 @@
 
       <section id="speed" class="page">
         <div id="speed-v2-root"></div>
-        <div class="speed-legacy" hidden aria-hidden="true">
-        <div class="page-head">
-          <div class="copy">
-            <h1>速度和用量</h1>
-            <p>统一汇聚本机 Agent 实时解码速度、历史峰值趋势、26 周消耗热力图与本机排行榜。</p>
-          </div>
-          <div class="end speed-page-actions">
-            <div class="ft-segments" id="speed-period" role="group" aria-label="统计周期">
-              <button class="ft-tier" type="button" data-speed-period="day" aria-pressed="false">今日</button>
-              <button class="ft-tier" type="button" data-speed-period="7d" aria-pressed="false">7 天</button>
-              <button class="ft-tier" type="button" data-speed-period="30d" aria-pressed="true">30 天</button>
-              <button class="ft-tier" type="button" data-speed-period="all" aria-pressed="false">全部</button>
-            </div>
-            <button class="btn ghost" id="speed-usage-refresh" type="button">刷新统计</button>
-            <span class="pill" id="speed-badge">正在读取</span>
-          </div>
-        </div>
-        <div class="speed-hero" id="speed-hero" style="--speed-progress:0%;--title-progress:0%">
-          <div class="speed-orb" id="speed-orb" aria-hidden="true">
-            <canvas id="speed-orb-gl"></canvas>
-            <canvas id="speed-orb-fx"></canvas>
-          </div>
-          <div class="speed-primary">
-            <div class="speed-kicker">
-              <i class="speed-live-dot"></i>
-              <span id="speed-state">等待本机 Agent 日志</span>
-            </div>
-            <div class="speed-readout">
-              <span class="speed-number" id="speed-output">0</span>
-              <span class="speed-unit">tok/s</span>
-            </div>
-            <div class="speed-gauge" aria-hidden="true">
-              <div class="speed-gauge-track">
-                <canvas id="speed-strip"></canvas>
-                <span class="speed-peak-flag" id="speed-peak-flag">今日峰值</span>
-              </div>
-              <div class="speed-gauge-scale" id="speed-strip-scale">
-                <span>0</span><span>巡航</span><span>加速</span><span>狂飙</span><span id="speed-strip-max">极限</span>
-              </div>
-            </div>
-            <div class="speed-title-line">
-              <span class="speed-title-badge">
-                <span class="speed-title-icon" id="speed-title-icon" aria-hidden="true"></span>
-                <b id="speed-title">待机</b>
-                <small id="speed-title-theme">交通工具</small>
-              </span>
-              <button class="speed-title-picker" id="speed-title-picker" type="button" aria-haspopup="dialog">
-                更换称号
-                <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                  <path d="M3.2 5.7 8 10.3l4.8-4.6" stroke="currentColor"
-                        stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-              </button>
-            </div>
-            <div class="speed-sub" id="speed-description">空闲时不显示历史速度，只展示当前实时吞吐。</div>
-          </div>
-          <aside class="speed-rank-panel" aria-label="当前速度称号">
-            <div class="speed-rank-head">
-              <span>速度等级</span>
-              <b id="speed-rank-level">00</b>
-            </div>
-            <div class="speed-rank-icon" aria-hidden="true">
-              <div id="speed-orb-icon"></div>
-              <span class="rank-burst">
-                <i class="ring r1"></i><i class="ring r2"></i>
-                <i class="spark" style="--a:0deg;--d:0ms"></i>
-                <i class="spark" style="--a:36deg;--d:18ms"></i>
-                <i class="spark" style="--a:72deg;--d:36ms"></i>
-                <i class="spark" style="--a:108deg;--d:54ms"></i>
-                <i class="spark" style="--a:144deg;--d:72ms"></i>
-                <i class="spark" style="--a:180deg;--d:90ms"></i>
-                <i class="spark" style="--a:216deg;--d:108ms"></i>
-                <i class="spark" style="--a:252deg;--d:126ms"></i>
-                <i class="spark" style="--a:288deg;--d:144ms"></i>
-                <i class="spark" style="--a:324deg;--d:162ms"></i>
-              </span>
-            </div>
-            <div class="speed-rank-caption">
-              <b id="speed-rank-title">待机</b>
-              <span id="speed-rank-theme">交通工具</span>
-              <span id="speed-rank-progress">等待测速</span>
-            </div>
-          </aside>
-        </div>
-        <div id="speed-usage" aria-live="polite"></div>
-        <section class="speed-rank-preview" aria-label="本机排行榜">
-          <header class="speed-panel-head">
-            <div>
-              <h3>排行榜预览</h3>
-              <p>只展示本机真实采集的成绩；跨用户榜单开放前不生成虚构参与者。</p>
-            </div>
-            <div class="ft-segments" role="group" aria-label="排行榜指标">
-              <button class="ft-tier" type="button" data-speed-metric="tokens" aria-pressed="true">Token 消耗</button>
-              <button class="ft-tier" type="button" data-speed-metric="speed" aria-pressed="false">Token 速率</button>
-            </div>
-          </header>
-          <div id="speed-rank-result"></div>
-        </section>
-        <div class="list" id="speed-sources" style="margin-top:12px"></div>
-        <p class="muted" id="speed-idle-hint" style="margin-top:10px;font-size:var(--fs-sm)"></p>
-        <p class="footnote">
-          输出速度按每个响应首个正文到完成的时间计算；输入速度按请求墙钟时间计算。首 token 等待和供应商攒包不冒充解码速度，流式阶段只借用最近一次可靠实测值。会话按顶层对话聚合，子代理会话并入所属会话；名称取自会话自身的标题事件（由首条消息生成），不读取提示词或响应正文。
-        </p>
-        </div>
       </section>
 
       <section id="freetokens" class="page">
@@ -3652,9 +3021,10 @@
 <dialog class="title-dialog" id="title-picker-dialog">
   <div class="title-dialog-head">
     <span class="title-dialog-mark" aria-hidden="true">
-      <svg viewBox="0 0 16 16" fill="none">
-        <circle cx="8" cy="8" r="5.5" stroke="currentColor" stroke-width="1.35"/>
-        <path d="M8 5v3.6M8 11h.01" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/>
+        <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/>
+        <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>
       </svg>
     </span>
     <div class="title-dialog-copy">
@@ -3733,35 +3103,23 @@
     UI_SCALE_SETTING,
     UI_SCALE_STORAGE_KEY,
   } from "./assets/ui-scale.js";
-import { setRoll } from "./assets/odometer.js";
-import {
-  FADE_DURATION_MS,
-  fadeValue,
-  normalizeSpeedDisplay,
-  rollDurationFor,
-  shouldAnimateSpeed,
-} from "./assets/speed-display.js";
-import { createAgentSpeedOrb } from "./assets/orb-agent-speed.js";
 import {
   DEFAULT_REDLINE,
-  createSpeedThrottle,
-  drawLedStrip,
-  clampPeakFlagPercent,
   formatSpeed,
-  heatColor,
-  heatForSpeed,
 } from "./assets/tokenspeed-viz.js";
 import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.js";
   import {
     TIERS, availableEstimate, findDealProvider,
     formatYuan, kindLabel, quotaAction, quotaDeadline, quotaPage, tierLabel, validityText,
   } from "./assets/free-tokens.js";
+
   import { enhanceFreeTokenSelects } from "./assets/ft-select.js";
   import {
     collectionMarkup, badgeMarkup, badgeDetail, gymDetail, petDetail,
     boardMarkup, boardMethod, leaderboardMarkup, amountText, gymRulebook, quotaDate,
   } from "./assets/free-quota-views.js";
   import { createSpeedUsageView } from "./assets/speed-usage.js";
+  import { createAgentSpeedOrb } from "./assets/orb-agent-speed.js";
   import * as Bound from "./bindings/qka/internal/gui/boundservice.js";
   import { Call, Events } from "/wails/runtime.js";
   import {
@@ -3770,6 +3128,7 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
     titleIconMarkup,
     titleLevelForSpeed,
     titleLevelProgress,
+    titleLevelSigilMarkup,
     titleThemeHues,
     titleThemeOrder,
     titleThresholds,
@@ -3805,13 +3164,6 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
       delete document.documentElement.dataset.theme;
     }
   }
-
-  // 签到管理的折叠状态。这两个集合必须在任何使用它们的函数（含深链入口）
-  // 定义之前声明：模块作用域的 const 存在暂时性死区，声明晚于调用点会抛
-  // ReferenceError 并让整页空白。
-  //
-  // 供应商组默认折叠（先看供应商列表，点开谁就看谁的账号），账号卡片默认折叠。
-  const expandedProviderGroups = new Set();
 
   function applyCustomBackground(background) {
     applyCustomBackgroundSetting(background);
@@ -3921,20 +3273,25 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
       btn.classList.add("active");
       btn.setAttribute("aria-current", "page");
       document.getElementById(btn.dataset.tab).classList.add("active");
+      syncTokenSpeedDetail();
       if (btn.dataset.tab === "speed") {
+        ensureSpeedUsageView();
         // 隐藏期间缓存的最新快照先上屏，随后再拉一次实时值。
         if (pendingSpeedSnapshot) {
           renderTokenSpeed(pendingSpeedSnapshot);
           pendingSpeedSnapshot = null;
         }
         refreshTokenSpeed();
+      } else {
+        scheduleSpeedUsageRelease();
       }
       if (btn.dataset.tab === "pet") {
+        cancelMainPetViewerRelease();
         refreshMainPet();
         scheduleMainPetTalk();
       } else {
         stopMainPetTalk();
-        if (mainPetViewer) mainPetViewer.setEnabled(false);
+        scheduleMainPetViewerRelease();
       }
       if (btn.dataset.tab === "settings") renderSettings();
       if (btn.dataset.tab === "freetokens") {
@@ -4288,42 +3645,11 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
   const targetLabel = {
     "workbuddy-cn": "WorkBuddy CN",
   };
-  const targetShort = {
-    "workbuddy-cn": "WB",
-  };
-  const targetClass = {
-    "workbuddy-cn": "workbuddy",
-  };
-
-  function appIcon(target) {
-    const icon = document.createElement("span");
-    icon.className = "app-icon " + (targetClass[target] || "");
-    icon.textContent = targetShort[target] || "?";
-    return icon;
-  }
-
   function stateClass(state) {
     if (!state) return "wait";
     if (String(state).indexOf("failed") >= 0) return "bad";
     if (["signed_confirmed", "already", "completed", "ineligible", "inactive"].indexOf(state) >= 0) return "good";
     return "warn";
-  }
-
-  function resultClass(result) {
-    if (result === "failed") return "bad";
-    if (result === "provisional") return "warn";
-    if (result === "confirmed") return "good";
-    return "";
-  }
-
-  function makePill(text, kind) {
-    const pill = document.createElement("span");
-    pill.className = "pill" + (kind ? " " + kind : "");
-    const dot = document.createElement("i");
-    dot.className = "dot";
-    pill.appendChild(dot);
-    pill.appendChild(document.createTextNode(text));
-    return pill;
   }
 
   // 自动执行的控件与状态（Apps 页）：用户在这里改间隔/内容或开关；
@@ -4843,6 +4169,10 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
   let mainPetViewer = null;
   let mainPetViewerId = "";
   let mainPetRenderedTier = 0;
+  // 主窗口只在用户打开时创建；页面初始化时按可见处理，随后由 WindowShow/
+  // WindowHide 校正。这样即使首次 Show 事件早于脚本监听器到达，也不会
+  // 让速度页退化成只拿轻量事件。
+  let mainWindowVisible = true;
 
   function readMainPetUnlocks() {
     const unlockedIds = new Set(defaultMainPetIds);
@@ -4970,6 +4300,8 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
 
   // 正在等待 3D 模块下载的宠物 id：避免同一只宠物重复排队。
   let mainPetViewerPending = "";
+  let mainPetViewerReleaseTimer = 0;
+  const MAIN_PET_VIEWER_RELEASE_MS = 30_000;
   // 单调递增的创建序号：A→B→A 快速切换时会有两个同 id 的 Promise 在飞，
   // 只比对 id 会让先回来的那个在已废弃的 canvas 上再建一个 WebGL 上下文，
   // 所以用序号判定「这次请求是否仍是当前有效的那次」。
@@ -4978,6 +4310,7 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
   let mainPetArtId = "";
 
   function ensureMainPetViewer(pet) {
+    if (petTabVisible()) cancelMainPetViewerRelease();
     const viewerNode = document.getElementById("main-pet-viewer");
     if (!viewerNode) return;
     if (mainPetViewer && mainPetViewerId === pet.id) {
@@ -5077,6 +4410,33 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
       viewerNode.classList.remove("is-3d", "is-loading");
       viewerNode.classList.add("model-fallback");
     });
+  }
+
+  function cancelMainPetViewerRelease() {
+    if (!mainPetViewerReleaseTimer) return;
+    clearTimeout(mainPetViewerReleaseTimer);
+    mainPetViewerReleaseTimer = 0;
+  }
+
+  function scheduleMainPetViewerRelease() {
+    window.clearTimeout(mainPetAutoSkillTimer);
+    mainPetAutoSkillTimer = 0;
+    if (mainPetViewerPending) {
+      mainPetViewerGen++;
+      mainPetViewerPending = "";
+    }
+    if (!mainPetViewer || mainPetViewerReleaseTimer) return;
+    mainPetViewer.setEnabled(false);
+    mainPetViewerReleaseTimer = window.setTimeout(function () {
+      mainPetViewerReleaseTimer = 0;
+      if (petTabVisible() && mainWindowVisible) return;
+      mainPetViewerGen++;
+      mainPetViewerPending = "";
+      if (mainPetViewer) mainPetViewer.dispose();
+      mainPetViewer = null;
+      mainPetViewerId = "";
+      mainPetArtId = "";
+    }, MAIN_PET_VIEWER_RELEASE_MS);
   }
 
   function renderMainPet() {
@@ -5198,16 +4558,12 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
   }
 
   async function refreshMainPet() {
+    if (!petTabVisible()) return;
     renderMainPet();
-    if (mainPetViewer) {
-      mainPetViewer.setEnabled(
-        document.getElementById("pet").classList.contains("active") &&
-        document.visibilityState !== "hidden"
-      );
-    }
+    if (mainPetViewer) mainPetViewer.setEnabled(true);
     try {
       const view = asJSON(await Bound.TokenSpeedGet());
-      if (!view) return;
+      if (!view || !petTabVisible()) return;
       mainPetTodayTokens = Math.max(0, Number(view.today_total_tokens) || 0);
       mainPetOutputSpeed = Math.max(0, Number(view.output_tokens_per_second) || 0);
       renderMainPet();
@@ -5279,8 +4635,7 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
   }
 
   function mainPetTabActive() {
-    const tab = document.getElementById("pet");
-    return !!tab && tab.classList.contains("active");
+    return petTabVisible();
   }
 
   function scheduleMainPetTalk() {
@@ -5480,22 +4835,15 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
   // 技能改为自动释放：只按档位间隔触发，鼠标点击不再放技能。
   let mainPetAutoSkillTimer = 0;
   function scheduleMainPetAutoSkill() {
-    if (mainPetIsCaught()) {
+    if (!petTabVisible() || mainPetIsCaught()) {
       window.clearTimeout(mainPetAutoSkillTimer);
       mainPetAutoSkillTimer = 0;
       return;
     }
     if (mainPetAutoSkillTimer) return;
-    const petTab = document.getElementById("pet");
-    if (!petTab || !petTab.classList.contains("active")) return;
-    if (mainPetIsCaught() || document.visibilityState === "hidden") return;
     mainPetAutoSkillTimer = window.setTimeout(function () {
       mainPetAutoSkillTimer = 0;
-      if (!mainPetViewer || mainPetIsCaught()) return;
-      if (document.visibilityState === "hidden" || !petTab.classList.contains("active")) {
-        scheduleMainPetAutoSkill();
-        return;
-      }
+      if (!mainPetViewer || !petTabVisible() || mainPetIsCaught()) return;
       if (!mainPetViewer.isCapturing() && !mainPetViewer.isCharging()) {
         const pet = currentMainPet();
         const power = mainPetEffectPower(mainPetStageForToday());
@@ -5531,10 +4879,7 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
   });
   document.addEventListener("visibilitychange", function () {
     if (!mainPetViewer) return;
-    mainPetViewer.setEnabled(
-      document.visibilityState !== "hidden" &&
-      document.getElementById("pet").classList.contains("active")
-    );
+    mainPetViewer.setEnabled(petTabVisible());
     scheduleMainPetAutoSkill();
   });
 
@@ -5543,18 +4888,6 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
   let draftTitleTheme = "vehicles";
   let latestTitleSpeed = 0;
   let latestTitleActive = false;
-  let lastTitleLabel = "";
-  let titleLevelUpTimer = 0;
-  let lastSpeedReadout = 0;
-  // 速度显示设置只保留读取：采样频率与数字动效仍从 settings.json 生效，
-  // 速度页不再提供采样/扫描/数字/菜单栏的调节条。
-  const SPEED_POLL_KEY = "token_speed_poll";
-  const SPEED_DISPLAY_KEY = "token_speed_display";
-  let speedPollMillis = 500;
-  let speedDisplayMode = "roll";
-  let speedFadeFrame = 0;
-  let speedFadeValue = 0;
-  let speedSeenOnce = false;
   const titlePickerDialog = document.getElementById("title-picker-dialog");
 
   function escapeHTML(value) {
@@ -5602,9 +4935,7 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
       const theme = titleCatalogEntry(themeId);
       const previewLevel = titleLevelForSpeed(latestTitleSpeed, latestTitleActive);
       const previewProgress = titleLevelProgress(latestTitleSpeed, latestTitleActive);
-      const description = themeId === "vehicles"
-        ? "待机：" + (theme.idle || "待机") + " · 顶峰：" + (theme.titles[12] || "—")
-        : "待机：" + (theme.idle || "待机") + " · 顶峰：" + (theme.titles[12] || "—");
+      const description = "待机：" + (theme.idle || "待机") + " · 顶峰：" + (theme.titles[12] || "—");
       return '<button class="title-theme-card' +
         (themeId === draftTitleTheme ? " on" : "") + '" type="button" data-title-theme-id="' +
         themeId + '" aria-pressed="' + (themeId === draftTitleTheme ? "true" : "false") +
@@ -5657,10 +4988,7 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
         escapeHTML(title) + '">' +
         '<span class="title-level-no">' + number + "</span>" +
         '<span class="title-level-icon" aria-hidden="true">' +
-        titleIconMarkup(draftTitleTheme, level, {
-          active: level === currentLevel,
-          compact: true,
-        }) + "</span>" +
+        titleLevelSigilMarkup(draftTitleTheme, level, "title-ladder-sigil") + "</span>" +
         '<span class="title-level-name" title="' + escapeHTML(title) + '">' +
         escapeHTML(title) + "</span>" +
         '<span class="title-level-speed">' + escapeHTML(speed) + "</span></div>";
@@ -5678,64 +5006,6 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
       "当前 " + compactTokenRate(latestTitleSpeed) + " tok/s · " + currentTitle;
   }
 
-  // triggerTitleLevelUp 在称号/主题变化时播一次升级动效：面板柔光+扫光、
-  // 扩散环+火花、等级数字上浮、图标弹入。动画全部是 transform/opacity，
-  // 1.2s 后摘掉 class，下一次升级还能重播。
-  function triggerTitleLevelUp() {
-    const panel = document.querySelector(".speed-rank-panel");
-    const badge = document.querySelector(".speed-title-badge");
-    if (!panel || !badge) return;
-    [panel, badge].forEach(function (el) {
-      el.classList.remove("is-levelup");
-      void el.offsetWidth;
-      el.classList.add("is-levelup");
-    });
-    clearTimeout(titleLevelUpTimer);
-    titleLevelUpTimer = setTimeout(function () {
-      panel.classList.remove("is-levelup");
-      badge.classList.remove("is-levelup");
-    }, 1200);
-  }
-
-  function applyTitlePresentation(titleOverride) {
-    const themeId = normalizeTitleTheme(currentTitleTheme);
-    const level = titleLevelForSpeed(latestTitleSpeed, latestTitleActive);
-    const theme = titleCatalogEntry(themeId);
-    const title = titleOverride ||
-      titleForSpeed(themeId, latestTitleSpeed, latestTitleActive);
-    const progress = titleLevelProgress(latestTitleSpeed, latestTitleActive);
-    document.getElementById("speed-title").textContent = title;
-    document.getElementById("speed-title-theme").textContent = theme.label || "交通工具";
-    document.getElementById("speed-title-icon").innerHTML =
-      titleIconMarkup(themeId, level, { active: true, progress: progress });
-    document.getElementById("speed-orb-icon").innerHTML =
-      titleIconMarkup(themeId, level, { active: true, progress: progress });
-    const hero = document.getElementById("speed-hero");
-    hero.style.setProperty("--title-progress", progress.toFixed(1) + "%");
-    document.getElementById("speed-rank-level").textContent =
-      level < 1 ? "00" : String(level).padStart(2, "0");
-    document.getElementById("speed-rank-title").textContent = title;
-    document.getElementById("speed-rank-theme").textContent = theme.label || "交通工具";
-    const nextThreshold = level < 0 ? titleThresholds[0] :
-      (titleThresholds[level] || 0);
-    document.getElementById("speed-rank-progress").textContent =
-      level >= titleThresholds.length ? "已达最高等级" :
-        "下一等级 · " + compactTokenRate(nextThreshold) + " tok/s";
-    const identity = themeId + ":" + title;
-    if (lastTitleLabel && identity !== lastTitleLabel) {
-      triggerTitleLevelUp();
-    }
-    lastTitleLabel = identity;
-  }
-
-  async function loadTitleTheme() {
-    try {
-      const values = asJSON(await Bound.SettingsGet());
-      currentTitleTheme = normalizeTitleTheme(values.title_theme);
-      draftTitleTheme = currentTitleTheme;
-      applyTitlePresentation();
-    } catch (_) {}
-  }
 
   async function openTitlePicker() {
     if (!titleCatalog.length) {
@@ -5748,14 +5018,18 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
     document.getElementById("title-picker-save").textContent = "保存";
     renderTitleThemePicker();
     renderTitleLadder();
-    if (!titlePickerDialog.open) titlePickerDialog.showModal();
+    if (!titlePickerDialog.open) {
+      titlePickerDialog.showModal();
+      // showModal 把初始焦点落在 DOM 第一个可聚焦元素（关闭按钮）上，
+      // 焦点环叠在右上角很突兀；把焦点交给当前选中的主题卡。
+      titlePickerDialog.querySelector(".title-theme-card.on")?.focus();
+    }
   }
 
   function closeTitlePicker() {
     if (titlePickerDialog.open) titlePickerDialog.close();
   }
 
-  document.getElementById("speed-title-picker").onclick = openTitlePicker;
   document.getElementById("title-picker-close").onclick = closeTitlePicker;
   document.getElementById("title-picker-cancel").onclick = closeTitlePicker;
   titlePickerDialog.addEventListener("click", function (event) {
@@ -5768,8 +5042,10 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
     try {
       await Bound.SettingsSetString("title_theme", draftTitleTheme);
       currentTitleTheme = draftTitleTheme;
-      applyTitlePresentation();
       closeTitlePicker();
+      // 称号文案由快照给出（后端读 title_theme 后重算），刷新一次即可，
+      // 不要直接去改速度页组件自己的节点。
+      refreshTokenSpeed();
     } catch (_) {
       button.textContent = "保存失败，重试";
     } finally {
@@ -5777,26 +5053,18 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
     }
   };
 
-  // ---------- 速度显示设置（仅读取，不再渲染调节条） ----------
-  async function loadSpeedSettings() {
-    try {
-      const values = asJSON(await Bound.SettingsGet());
-      speedPollMillis = Number(values[SPEED_POLL_KEY]) || 500;
-      speedDisplayMode = normalizeSpeedDisplay(values[SPEED_DISPLAY_KEY]);
-      document.documentElement.style.setProperty(
-        "--roll-duration", rollDurationFor(speedPollMillis) + "ms");
-    } catch (_) {
-      // 读取失败保留默认值：轮询与数字动效都有默认档。
-    }
-  }
-
-  Events.On("token-speed-settings-changed", function () {
-    loadSpeedSettings();
-  });
-  loadSpeedSettings();
-
   document.addEventListener("visibilitychange", function () {
     document.body.classList.toggle("app-hidden", document.hidden);
+    syncTokenSpeedDetail();
+    if (document.hidden) {
+      scheduleSpeedUsageRelease();
+      scheduleMainPetViewerRelease();
+    } else if (speedTabVisible() && (speedUsageReleaseTimer || !speedUsageView)) {
+      refreshTokenSpeed();
+    } else if (petTabVisible()) {
+      cancelMainPetViewerRelease();
+      if (!mainPetViewer) refreshMainPet();
+    }
   });
   document.body.classList.toggle("app-hidden", document.hidden);
 
@@ -5810,406 +5078,101 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
     refreshTokenSpeed();
   });
 
-  function sourceLogoNode(source) {
-    const value = String(source || "").toLowerCase();
-    const logo = document.createElement("span");
-    logo.className = "source-logo";
-    logo.setAttribute("aria-hidden", "true");
-    if (providerIconSpec(value)) {
-      return populateProviderIcon(logo, { id: value });
-    } else if (value === "dsh" || value.indexOf("deepseek") >= 0) {
-      logo.classList.add("dsh");
-      logo.innerHTML = '<svg viewBox="0 0 16 16" fill="none">' +
-        '<path d="M2.4 5.6c1.6-1.8 3.1-1.8 4.7 0 1.6 1.8 3.1 1.8 4.7 0 1-.1 1.5.3 1.8.7" ' +
-        'stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>' +
-        '<path d="M2.4 9.2c1.6-1.8 3.1-1.8 4.7 0 1.6 1.8 3.1 1.8 4.7 0" ' +
-        'stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>' +
-        '<path d="M2.4 12.6c1.6-1.6 3.1-1.6 4.7 0" ' +
-        'stroke="currentColor" stroke-width="1.2" stroke-linecap="round" opacity=".55"/></svg>';
-    } else if (value.indexOf("claude") >= 0) {
-      logo.classList.add("claude");
-      logo.innerHTML = '<svg viewBox="0 0 16 16" fill="none">' +
-        '<path d="M8 2.2v11.6M2.2 8h11.6M3.9 3.9l8.2 8.2M12.1 3.9 3.9 12.1" ' +
-        'stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/></svg>';
-    } else if (value.indexOf("gemini") >= 0) {
-      logo.classList.add("gemini");
-      logo.innerHTML = '<svg viewBox="0 0 16 16" fill="none">' +
-        '<path d="M8 1.8c.6 3.2 2.4 5 5.6 5.6-3.2.6-5 2.4-5.6 5.6-.6-3.2-2.4-5-5.6-5.6C5.6 6.8 7.4 5 8 1.8Z" ' +
-        'stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/></svg>';
-    } else {
-      logo.classList.add("codex");
-      logo.innerHTML = '<svg viewBox="0 0 16 16" fill="none">' +
-        '<path d="m8 1.9 5.2 3v6.2L8 14.1l-5.2-3V4.9L8 1.9Z" stroke="currentColor" stroke-width="1.25"/>' +
-        '<path d="m5.7 8 1.5 1.5L10.4 6" stroke="currentColor" stroke-width="1.35" ' +
-        'stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    }
-    return logo;
+  let speedUsageView = null;
+  let speedUsagePreferences = null;
+  let speedUsageReleaseTimer = 0;
+  const SPEED_USAGE_RELEASE_MS = 30_000;
+  function cancelSpeedUsageRelease() {
+    if (!speedUsageReleaseTimer) return;
+    clearTimeout(speedUsageReleaseTimer);
+    speedUsageReleaseTimer = 0;
+    speedUsageView?.setEnabled(true);
   }
 
-  // ---------- hero 球体与 LED 横条（agent-speed 渲染核） ----------
-  const speedUsageView = createSpeedUsageView(document.getElementById("speed-v2-root"), {
-    onOpenTitle: function () { openTitlePicker(); },
-  });
-  function speedOrbUsesDarkTheme() {
-    const theme = document.documentElement.dataset.theme;
-    return theme === "dark" || (!theme && window.matchMedia &&
-      window.matchMedia("(prefers-color-scheme: dark)").matches);
-  }
-  const speedHeroOrb = createAgentSpeedOrb({
-    stage: document.getElementById("su-title-button"),
-    glCanvas: document.getElementById("su-speed-orb-gl"),
-    fxCanvas: document.getElementById("su-speed-orb-fx"),
-    size: 72,
-    clip: true,
-    dark: speedOrbUsesDarkTheme(),
-    level: 1,
-    redline: DEFAULT_REDLINE,
-    reduceMotion: !!(window.matchMedia &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches),
-  });
-  new MutationObserver(function () {
-    speedHeroOrb.setDark(speedOrbUsesDarkTheme());
-  }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  const speedStrip = document.getElementById("speed-strip");
-  const speedPeakFlag = document.getElementById("speed-peak-flag");
-  const speedNumberEl = document.getElementById("speed-output");
-  speedHeroOrb.setState({ value: 0, immediate: true });
-  let lastSpeedResponseSeq = 0;
-  let lastSpeedPeakSeq = 0;
-
-  // 今日峰值标签：按真实峰值百分比定位，但把标签中心钳在轨道内。
-  // 100% 峰值时旧实现会让标签越出轨道、被右侧「速度等级」卡盖住。
-  let lastSpeedPeakPct = 0;
-  function layoutSpeedPeakFlag(peakPct) {
-    lastSpeedPeakPct = Number(peakPct) || 0;
-    const track = speedPeakFlag.parentElement;
-    const left = clampPeakFlagPercent(
-      lastSpeedPeakPct,
-      speedPeakFlag.offsetWidth,
-      track ? track.clientWidth : 0
-    );
-    speedPeakFlag.style.left = left.toFixed(2) + "%";
-  }
-  window.addEventListener("resize", function () {
-    layoutSpeedPeakFlag(lastSpeedPeakPct);
-  });
-  if (typeof ResizeObserver !== "undefined" && speedPeakFlag.parentElement) {
-    new ResizeObserver(function () {
-      layoutSpeedPeakFlag(lastSpeedPeakPct);
-    }).observe(speedPeakFlag.parentElement);
-  }
-
-  // ---------- 速度数字渲染（三种显示方式） ----------
-  function speedReducedMotion() {
-    return !!(window.matchMedia &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  }
-
-  // 速度页大数字同样限制「最多 500ms 变一次」：采样可到 200ms，实时速率
-  // 又在窗口里连续变化，不节流就一直在滚，读不到具体值。
-  let speedNumberTarget = 0;
-  const speedNumberThrottle = createSpeedThrottle(500, function (text) {
-    paintSpeedNumber(text);
-  });
-
-  function renderSpeedNumber(target) {
-    // 数值留给 fade 分支插值用；文本走 500ms 节流。
-    speedNumberTarget = Number(target) || 0;
-    speedNumberThrottle.push(compactTokenRate(target));
-  }
-
-  function paintSpeedNumber(text) {
-    const el = document.getElementById("speed-output");
-    if (!el) return;
-    el.setAttribute("aria-label", text + " tok/s");
-    if (speedFadeFrame) {
-      cancelAnimationFrame(speedFadeFrame);
-      speedFadeFrame = 0;
-    }
-    const animate = shouldAnimateSpeed(speedDisplayMode, {
-      first: !speedSeenOnce,
-      reducedMotion: speedReducedMotion(),
+  function ensureSpeedUsageView() {
+    if (!speedTabVisible()) return null;
+    cancelSpeedUsageRelease();
+    if (speedUsageView) return speedUsageView;
+    const root = document.getElementById("speed-v2-root");
+    if (!root) return null;
+    speedUsageView = createSpeedUsageView(root, {
+      preferences: speedUsagePreferences,
+      createOrb: createAgentSpeedOrb,
+      onOpenTitle: function () { openTitlePicker(); },
     });
-    speedSeenOnce = true;
-
-    if (speedDisplayMode === "roll") {
-      el.classList.add("roll");
-      el.classList.remove("is-ticking");
-      el.style.removeProperty("--roll-duration");
-      setRoll(el, text);
-      return;
-    }
-
-    // fade / direct 都是纯文本：先拆掉滚轮结构，否则会残留 0-9 的列。
-    if (el.classList.contains("roll")) {
-      el.classList.remove("roll");
-      el.removeAttribute("data-text");
-      el.removeAttribute("data-len");
-    }
-    if (!animate) {
-      el.textContent = text;
-      speedFadeValue = speedNumberTarget;
-      return;
-    }
-    if (speedDisplayMode === "direct") {
-      el.textContent = text;
-      speedFadeValue = speedNumberTarget;
-      el.classList.remove("is-ticking");
-      requestAnimationFrame(function () {
-        requestAnimationFrame(function () {
-          el.classList.add("is-ticking");
-        });
-      });
-      return;
-    }
-    // fade：从上一个值插值到目标值，结束时落到精确值。
-    const from = speedFadeValue || 0;
-    const started = performance.now();
-    function step(now) {
-      const progress = Math.min(1, (now - started) / FADE_DURATION_MS);
-      const value = progress >= 1 ? speedNumberTarget : fadeValue(from, speedNumberTarget, progress);
-      el.textContent = compactTokenRate(value);
-      speedFadeValue = value;
-      if (progress < 1) speedFadeFrame = requestAnimationFrame(step);
-      else speedFadeFrame = 0;
-    }
-    speedFadeFrame = requestAnimationFrame(step);
+    return speedUsageView;
   }
+
+  function scheduleSpeedUsageRelease() {
+    if (!speedUsageView || speedUsageReleaseTimer) return;
+    speedUsageView.setEnabled(false);
+    speedUsageReleaseTimer = window.setTimeout(function () {
+      speedUsageReleaseTimer = 0;
+      if (speedTabVisible()) {
+        speedUsageView.setEnabled(true);
+        return;
+      }
+      speedUsagePreferences = speedUsageView.dispose();
+      speedUsageView = null;
+      pendingSpeedSnapshot = null;
+      const root = document.getElementById("speed-v2-root");
+      if (root) root.replaceChildren();
+    }, SPEED_USAGE_RELEASE_MS);
+  }
+  let lastSpeedResponseSeq = 0;
 
   function renderTokenSpeed(raw) {
     const view = raw ? asJSON(raw) : null;
     if (!view) {
-      speedUsageView.setLive(null);
-      document.getElementById("speed-badge").textContent = "读取失败";
-      document.getElementById("speed-state").textContent = "无法读取本机 Agent 日志";
+      if (speedTabVisible() && ensureSpeedUsageView()) speedUsageView.setLive(null);
       return;
     }
-    speedUsageView.setLive(view);
     const active = !!view.active;
     const output = Number(view.output_tokens_per_second) || 0;
     updateTitleCatalog(view);
     latestTitleSpeed = output;
     latestTitleActive = active;
-    mainPetOutputSpeed = output;
-    mainPetTodayTokens = Math.max(0, Number(view.today_total_tokens) || 0);
-    if (document.getElementById("pet").classList.contains("active")) {
-      renderMainPet();
-    }
     currentTitleTheme = normalizeTitleTheme(view.title_theme_id);
     if (!titlePickerDialog.open) draftTitleTheme = currentTitleTheme;
-    const sources = view.sources || [];
-    const generating = Number(view.generating_agents) || 0;
-    const hero = document.getElementById("speed-hero");
-    hero.classList.toggle("active", active);
     const redline = Number(view.redline_tokens_per_second) || DEFAULT_REDLINE;
     setTitleRedline(redline);
-    const heat = heatForSpeed(output, redline);
-    // hero 球体与悬浮球共用同一渲染核：丝绸核心 + 36 段热谱环 + 彗星。
-    speedHeroOrb.setState({ value: output, redline: redline });
+    if (!speedTabVisible()) {
+      applySpeedToPet(view);
+      return;
+    }
+    if (!ensureSpeedUsageView()) return;
+    speedUsageView.setLive(view);
     const responseSeq = Number(view.response_seq) || 0;
-    const peakSeq = Number(view.peak_seq) || 0;
     if (responseSeq > lastSpeedResponseSeq) {
-      speedHeroOrb.pulse(Math.min(1, .42 + output / Math.max(1, redline)));
       speedUsageView.pulse(Math.min(1, .42 + output / Math.max(1, redline)));
-    } else if (peakSeq > lastSpeedPeakSeq) {
-      speedHeroOrb.peak();
     }
     lastSpeedResponseSeq = responseSeq;
-    lastSpeedPeakSeq = peakSeq;
-    // LED 横条：段色同热谱，金线标今日峰值。
-    const peakToday = Number(view.peak_today_tokens_per_second) || 0;
-    drawLedStrip(speedStrip, { value: output, redline: redline, peak: peakToday });
-    // 今日峰值标记：换算成百分比定位在条上，标签中心钳在轨道内。
-    const peakPct = Math.max(0, Math.min(100, heatForSpeed(peakToday, redline) * 100));
-    layoutSpeedPeakFlag(peakPct);
-    speedPeakFlag.classList.toggle("show", peakToday > 0 && active);
-    // 热谱着色：只给数字与称号图标上色，不再在数字背后叠红色光晕。
-    const heatCss = heatColor(heat);
-    speedNumberEl.style.color = heat >= 0.25 ? heatCss : "";
-    speedNumberEl.style.textShadow = "";
-    renderSpeedNumber(output);
-    lastSpeedReadout = output;
-    applyTitlePresentation(view.title);
-    // 称号图标用热谱色；徽章底色保持透明，不再把整块背景染成红色。
-    if (heat >= 0.25) {
-      const badge = document.querySelector(".speed-title-badge");
-      if (badge) {
-        badge.style.setProperty("--title-accent", heatCss);
-      }
-    } else {
-      const badge = document.querySelector(".speed-title-badge");
-      if (badge) {
-        badge.style.removeProperty("--title-accent");
-      }
-    }
-    document.getElementById("speed-state").textContent =
-      generating > 0 ? ((view.agent || "本机 Agent") + " 正在生成") :
-        (active ? "最近一次响应已完成解码" : "当前空闲");
-    document.getElementById("speed-badge").textContent =
-      active ? "实时测量中" : "当前无可计速度";
-    document.getElementById("speed-badge").className =
-      "pill " + (active ? "good" : "");
-    let updated = "";
-    if (view.updated_at) {
-      const date = new Date(view.updated_at);
-      if (!Number.isNaN(date.getTime())) {
-        updated = " · 更新于 " + date.toLocaleTimeString("zh-CN", { hour12: false });
-      }
-    }
-    const liveSummary = "输入吞吐 " + compactTokenRate(view.input_tokens_per_second) +
-      " tok/s · 总吞吐 " + compactTokenRate(view.total_tokens_per_second) + " tok/s";
-    document.getElementById("speed-description").textContent = active
-      ? liveSummary + " · 并行 Agent 输出速度相加。" + updated
-      : "当前没有可靠解码速度；完成下一次响应后会自动更新。" + updated;
-
-    const list = document.getElementById("speed-sources");
-    list.replaceChildren();
-    const sessions = view.sessions || [];
-    sources.forEach(function (source) {
-      const item = document.createElement("div");
-      item.className = "row-item sess-agent";
-      const row = document.createElement("div");
-      row.className = "row";
-
-      const ic = sourceLogoNode(source.source || source.label);
-      ic.classList.add("ic");
-      row.appendChild(ic);
-
-      const who = document.createElement("div");
-      who.className = "who";
-      const name = document.createElement("div");
-      name.className = "name";
-      const nm = document.createElement("span");
-      nm.className = "nm";
-      nm.textContent = source.label || source.source;
-      name.appendChild(nm);
-      if (Number(source.generating_agents) > 0) {
-        const pl = document.createElement("span");
-        pl.className = "pill good";
-        pl.style.padding = "1px 7px";
-        const d = document.createElement("span");
-        d.className = "dot";
-        pl.appendChild(d);
-        pl.appendChild(document.createTextNode("正在生成"));
-        name.appendChild(pl);
-      }
-      who.appendChild(name);
-      const sSessions = sessions.filter(function (s) {
-        return String(s.source) === String(source.source);
-      });
-      const sub = document.createElement("div");
-      sub.className = "sub";
-      sub.textContent = sSessions.length + " 个会话 · 今日 " +
-        compactTokenCount(Number(source.today_total_tokens) || 0) + " tokens";
-      who.appendChild(sub);
-      row.appendChild(who);
-
-      const m1 = document.createElement("span");
-      m1.className = "meta";
-      m1.textContent = "输入 " + compactTokenRate(source.input_tokens_per_second);
-      row.appendChild(m1);
-      const m2 = document.createElement("span");
-      m2.className = "meta";
-      m2.textContent = "总计 " + compactTokenRate(source.total_tokens_per_second);
-      row.appendChild(m2);
-      const m3 = document.createElement("span");
-      m3.className = "meta";
-      m3.style.color = "var(--ink)";
-      m3.style.fontWeight = "560";
-      m3.textContent = compactTokenRate(source.output_tokens_per_second) + " tok/s";
-      row.appendChild(m3);
-      const chev = document.createElement("span");
-      chev.className = "chev";
-      chev.innerHTML = '<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m6 4 4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-      row.appendChild(chev);
-
-      row.onclick = function (event) {
-        if (event.target.closest("button")) return;
-        item.classList.toggle("open");
-      };
-      item.appendChild(row);
-
-      const sessList = document.createElement("div");
-      sessList.className = "sess-list";
-      if (sSessions.length) {
-        const cap = document.createElement("div");
-        cap.className = "sess-row sess-cap";
-        cap.innerHTML = '<span class="sn">会话</span><span class="v">输出</span><span class="v">输入</span><span class="v">今日</span><span class="v">状态</span>';
-        sessList.appendChild(cap);
-        sSessions.forEach(function (session) {
-          const sr = document.createElement("div");
-          sr.className = "sess-row";
-          const sn = document.createElement("span");
-          sn.className = "sn";
-          sn.appendChild(document.createTextNode(session.label || "会话"));
-          if (session.model) {
-            const sm = document.createElement("small");
-            sm.textContent = session.model;
-            sn.appendChild(sm);
-          }
-          sr.appendChild(sn);
-          const v1 = document.createElement("span");
-          v1.className = "v";
-          v1.innerHTML = "<b>" + compactTokenRate(session.output_tokens_per_second) + "</b> tok/s";
-          sr.appendChild(v1);
-          const v2 = document.createElement("span");
-          v2.className = "v";
-          v2.textContent = compactTokenRate(session.input_tokens_per_second);
-          sr.appendChild(v2);
-          const v3 = document.createElement("span");
-          v3.className = "v";
-          v3.textContent = compactTokenCount(Number(session.today_total_tokens) || 0);
-          sr.appendChild(v3);
-          const v4 = document.createElement("span");
-          v4.className = "v";
-          v4.textContent = session.generating ? "正在生成" : "最近活跃";
-          if (session.generating) v4.style.color = "var(--ok)";
-          sr.appendChild(v4);
-          sessList.appendChild(sr);
-        });
-      } else {
-        const none = document.createElement("div");
-        none.className = "sess-row";
-        none.style.color = "var(--ink3)";
-        none.textContent = "暂无可展示的近期会话";
-        sessList.appendChild(none);
-      }
-      item.appendChild(sessList);
-      list.appendChild(item);
-    });
-    if (!sources.length) {
-      list.innerHTML = '<div class="empty" style="padding:24px;text-align:center">今天还没有 Agent 使用记录，开始对话后这里会出现对应来源</div>';
-    }
-    const idleHint = document.getElementById("speed-idle-hint");
-    if (idleHint) {
-      const idleCount = Number(view.idle_source_count) || 0;
-      idleHint.textContent = idleCount > 0
-        ? "另有 " + idleCount + " 个已配置的 Agent 今天未使用，暂不显示"
-        : "";
-    }
   }
 
   function refreshTokenSpeed() {
+    if (!speedTabVisible()) return;
     refreshSpeedUsage();
     Bound.TokenSpeedGet().then(renderTokenSpeed).catch(function () {
       renderTokenSpeed(null);
     });
   }
 
-  let speedUsageLoading = false;
+  let speedUsageLoading = null;
   async function refreshSpeedUsage() {
-    if (speedUsageLoading) return;
-    speedUsageLoading = true;
+    const view = ensureSpeedUsageView();
+    if (!view || speedUsageLoading === view) return;
+    speedUsageLoading = view;
     try {
       const loaded = asJSON(await Call.ByName(
         "qka/internal/gui.BoundService.FreeTokensLeaderboard"));
-      speedUsageView.setBoard(loaded, {
+      if (view !== speedUsageView) return;
+      view.setBoard(loaded, {
         mock: !loaded || !Array.isArray(loaded.history) || loaded.history.length === 0,
       });
     } catch (_) {
-      speedUsageView.setError();
+      if (view === speedUsageView) view.setError();
     } finally {
-      speedUsageLoading = false;
+      if (speedUsageLoading === view) speedUsageLoading = null;
     }
   }
 
@@ -6221,12 +5184,16 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
 
   function speedTabVisible() {
     const page = document.getElementById("speed");
-    return !!page && page.classList.contains("active");
+    return mainWindowVisible && !document.hidden && !!page && page.classList.contains("active");
   }
 
   function petTabVisible() {
     const page = document.getElementById("pet");
-    return !!page && page.classList.contains("active");
+    return mainWindowVisible && !document.hidden && !!page && page.classList.contains("active");
+  }
+
+  function syncTokenSpeedDetail() {
+    Events.Emit("token-speed-detail", { full: speedTabVisible() });
   }
 
   function applySpeedToPet(view) {
@@ -6250,6 +5217,40 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
     renderSchedule();
   });
 
+  Events.On("common:WindowShow", function (event) {
+    if (event && event.sender && event.sender !== "main") return;
+    mainWindowVisible = true;
+    syncTokenSpeedDetail();
+    refreshTokenSpeed();
+    const active = document.querySelector("#tabs button.active");
+    const tab = active && active.dataset.tab;
+    if (tab === "apps") {
+      renderApps();
+      renderSchedule();
+      renderAccounts();
+    } else if (tab === "logs") {
+      resetLogsIdentityIndex();
+      appendLogs(true);
+    } else if (tab === "pet") {
+      refreshMainPet();
+      scheduleMainPetTalk();
+    }
+    if (mainPetViewer) mainPetViewer.setEnabled(mainPetTabActive());
+  });
+  Events.On("common:WindowHide", function (event) {
+    if (event && event.sender && event.sender !== "main") return;
+    mainWindowVisible = false;
+    syncTokenSpeedDetail();
+    stopMainPetTalk();
+    scheduleSpeedUsageRelease();
+    scheduleMainPetViewerRelease();
+  });
+
+  Events.On("tokenspeed-live-changed", function (event) {
+    if (!event || !event.data) return;
+    if (petTabVisible()) applySpeedToPet(asJSON(event.data));
+  });
+
   Events.On("tokenspeed-changed", function (event) {
     if (!event || !event.data) return;
     if (speedTabVisible()) {
@@ -6257,11 +5258,9 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
       renderTokenSpeed(event.data);
       return;
     }
-    pendingSpeedSnapshot = event.data;
+    if (speedUsageReleaseTimer) pendingSpeedSnapshot = event.data;
     applySpeedToPet(asJSON(event.data));
   });
-
-  loadTitleTheme();
 
   function providerIconNode(provider) {
     const icon = document.createElement("span");
@@ -6520,9 +5519,14 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
       body.appendChild(head);
       const offList = document.createElement("div");
       offList.className = "list" + (appsDisabledOpen ? "" : " hidden");
-      disabledProviders.forEach(function (provider) { offList.appendChild(rowNode(provider)); });
+      function ensureDisabledRows() {
+        if (offList.childElementCount) return;
+        disabledProviders.forEach(function (provider) { offList.appendChild(rowNode(provider)); });
+      }
+      if (appsDisabledOpen) ensureDisabledRows();
       btn.onclick = function () {
         appsDisabledOpen = !appsDisabledOpen;
+        if (appsDisabledOpen) ensureDisabledRows();
         btn.setAttribute("aria-expanded", appsDisabledOpen ? "true" : "false");
         offList.classList.toggle("hidden", !appsDisabledOpen);
       };
@@ -7183,7 +6187,6 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
   let providersSnapshot = null;
   let activitySnapshot = null;
   let activityRefreshPromise = null;
-  let visibleAccountGroupKeys = [];
   let checkinFocusGeneration = 0;
   let accountsRenderGeneration = 0;
 
@@ -7341,12 +6344,6 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
     el.setAttribute("role", kind === "success" ? "status" : "alert");
   }
 
-  function providerAccountCount(view) {
-    return ((view && view.providers) || []).reduce(function (total, provider) {
-      return total + (provider.accounts || []).length;
-    }, 0);
-  }
-
   function accountHealth(account) {
     const failed = (account.operations || []).find(function (op) {
       return op.state === "failed_retryable" || op.state === "failed_final" ||
@@ -7359,74 +6356,6 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
     return (account.operations || []).some(function (op) {
       return quotaStates.indexOf(op.state) !== -1 || op.state === "completed";
     });
-  }
-
-  function syncAccountCollapseButton() {
-    const button = document.getElementById("accounts-collapse-all");
-    if (!button) return;
-    const allCollapsed = visibleAccountGroupKeys.length > 0 &&
-      visibleAccountGroupKeys.every(function (key) {
-        return !expandedProviderGroups.has(key);
-      });
-    button.textContent = allCollapsed ? "全部展开" : "全部收起";
-    button.setAttribute("aria-pressed", allCollapsed ? "true" : "false");
-    button.disabled = visibleAccountGroupKeys.length === 0;
-  }
-
-  function setAccountGroupCollapsed(groupKey, collapsed) {
-    if (collapsed) expandedProviderGroups.delete(groupKey);
-    else expandedProviderGroups.add(groupKey);
-    document.querySelectorAll("#accounts-body .account-group").forEach(function (group) {
-      if (group.dataset.provider !== groupKey) return;
-      group.classList.toggle("collapsed", collapsed);
-      const head = group.querySelector(".account-group-head");
-      if (head) {
-        head.setAttribute("aria-expanded", collapsed ? "false" : "true");
-        const name = head.querySelector("b");
-        head.setAttribute("aria-label",
-          (collapsed ? "展开 " : "收起 ") + (name ? name.textContent : "供应商") + " 账号");
-      }
-    });
-  }
-
-  function updateAccountsSummary(view) {
-    const accounts = providerAccountCount(view);
-    const text = document.getElementById("accounts-summary-text");
-    const stats = document.getElementById("accounts-summary-stats");
-    stats.replaceChildren();
-    let healthy = 0, attention = 0, enabled = 0;
-    ((view && view.providers) || []).forEach(function (provider) {
-      (provider.accounts || []).forEach(function (account) {
-        if (account.enabled) enabled++;
-        if (accountHealth(account)) attention++;
-        else healthy++;
-      });
-    });
-    text.textContent = accounts ? accounts + " 个账号，" +
-      (attention ? attention + " 个需要关注" : "状态正常") : "尚无供应商账号";
-    document.getElementById("accounts-badge").textContent = accounts + " 个账号";
-    stats.appendChild(makePill("启用 " + enabled, enabled ? "good" : ""));
-    if (attention) stats.appendChild(makePill("需关注 " + attention, "warn"));
-  }
-
-  function populateProviderPicker(view, selected) {
-    const select = document.getElementById("accounts-provider");
-    const current = selected == null ? select.value : selected;
-    select.replaceChildren();
-    const all = document.createElement("option");
-    all.value = "";
-    all.textContent = "全部供应商";
-    select.appendChild(all);
-    ((view && view.providers) || []).forEach(function (provider) {
-      const option = document.createElement("option");
-      option.value = provider.id;
-      option.textContent = provider.name + " · " + (provider.accounts || []).length + " 个账号";
-      select.appendChild(option);
-    });
-    const exists = Array.from(select.options).some(function (option) {
-      return option.value === current;
-    });
-    select.value = exists ? current : "";
   }
 
   async function loadProviders() {
@@ -8398,12 +7327,14 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
   let providerLoginPokemonMessageIndex = 0;
   let providerLoginPokemonZapTimer = 0;
   let providerLoginPokemonViewer = null;
+  let providerArtReleaseTimer = 0;
 
   // 供应商登录艺术图（皮卡丘）只在真正打开对话框时才创建 3D：
   // 页面加载阶段不下载 three.js，也不为隐藏对话框建 WebGL 上下文。
   let providerLoginPokemonViewerPending = false;
 
   function ensureProviderLoginPokemonViewer() {
+    clearTimeout(providerArtReleaseTimer);
     if (!providerLoginPikachu || !providerLoginPokemonArt) return;
     if (providerLoginPokemonViewer || providerLoginPokemonViewerPending) return;
     providerLoginPokemonViewerPending = true;
@@ -8415,7 +7346,7 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
       providerLoginPokemonViewerPending = false;
       const canvas = providerLoginPokemonArt.querySelector(".pokemon-3d-canvas");
       // 期间对话框被关掉、艺术图被重写：放弃这次创建，2D 立绘仍在。
-      if (!canvas) return;
+      if (!canvas || !providerLoginDialog.open) return;
       providerLoginPokemonViewer = createPokemon3D(canvas, {
         models: [providerLoginPikachu.stages[0].model],
         modelRotations: [providerLoginPikachu.stages[0].rotation || null],
@@ -8532,7 +7463,15 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
   providerLoginDialog.addEventListener("pointerleave", resetProviderLoginPokemonAim);
   providerLoginDialog.addEventListener("close", resetProviderLoginPokemonAim);
   providerLoginDialog.addEventListener("close", function () {
-    if (providerLoginPokemonViewer) providerLoginPokemonViewer.setEnabled(false);
+    if (providerLoginDialog.open || !providerLoginPokemonViewer) return;
+    providerLoginPokemonViewer.setEnabled(false);
+    providerArtReleaseTimer = window.setTimeout(function () {
+      if (providerLoginDialog.open || !providerLoginPokemonViewer) return;
+      providerLoginPokemonViewer.dispose();
+      providerLoginPokemonViewer = null;
+      providerLoginPokemonArt.classList.remove("is-3d", "is-loading");
+      providerLoginPokemonArt.replaceChildren();
+    }, MAIN_PET_VIEWER_RELEASE_MS);
   });
   document.addEventListener("visibilitychange", function () {
     if (!providerLoginPokemonVisible()) {
@@ -9558,10 +8497,7 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
   renderApps();
   renderSchedule();
   renderAccounts();
-  renderSettings();
   refreshTokenSpeed();
-  refreshMainPet();
-  appendLogs(true);
 
 </script>
 </body>

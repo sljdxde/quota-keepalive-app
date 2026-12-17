@@ -274,7 +274,7 @@ export function titleThemeSigilMarkup(themeId, className = "") {
 
 // titleLevelSigilMarkup 渲染某一等级的徽记：idle（level<1）与每一级各用
 // 一枚专属 Lucide 图标，让阶梯「每上一级换一个图标」；缺表时回退主题徽记。
-function titleLevelSigilMarkup(themeId, level, className = "") {
+export function titleLevelSigilMarkup(themeId, level, className = "") {
   const normalized = normalizeTitleTheme(themeId);
   const normalizedLevel = level < 1 ? 0 : Math.min(13, Number(level) || 0);
   const table = titleLevelIcons[normalized];
