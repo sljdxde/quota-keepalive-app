@@ -1013,6 +1013,14 @@
     text-align: center; font-size: var(--fs-md); line-height: 1.55;
   }
   .empty b { display: block; margin-bottom: 4px; color: var(--fg); font-size: var(--fs-lg); }
+  /* 加载/失败提示里的重试入口与原错误文本：运行时真起不来时用户有地方可点。 */
+  .empty .empty-actions { margin-top: 12px; display: flex; justify-content: center; }
+  .empty .apps-notice-error {
+    margin: 10px auto 0; max-width: 520px; padding: 6px 10px;
+    border-radius: 8px; background: rgba(127,127,127,.10);
+    color: var(--muted); font-size: var(--fs-sm); line-height: 1.45;
+    text-align: left; word-break: break-word;
+  }
   .accounts-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin: 0 0 10px; }
   .accounts-toolbar .collapse-all { margin-left: auto; }
   .accounts-toolbar .label { color: var(--fg-2); font-size: var(--fs-sm); }
@@ -6263,14 +6271,55 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
 
   let appsDisabledOpen = false;
 
-  // 供应商运行时冷启动期间读取可能失败；这里做有限次自动重试，避免首屏停在
-  // 错误提示上要用户手动刷新。失败次数有上限，真坏时不会无限重试。
+  // 供应商运行时冷启动期间读取可能失败；这里做有限次自动重试（2.5s 起、逐次
+  // 放缓），到上限就只留手动重试，不再无限转圈。失败期间保留错误提示：每
+  // 次重试都换回「正在加载」，用户就只看到一个不动的加载框，看不出到底
+  // 是慢还是坏了。
   const renderRetryCounts = {};
+  const renderRetryTimers = {};
+  const renderRetryLimit = 5;
+  function cancelRenderRetry(key) {
+    if (renderRetryTimers[key]) window.clearTimeout(renderRetryTimers[key]);
+    renderRetryTimers[key] = 0;
+    delete renderRetryCounts[key];
+  }
   function retryRenderOnce(key, fn) {
     const count = renderRetryCounts[key] || 0;
-    if (count >= 5) return;
+    if (count >= renderRetryLimit) return;
     renderRetryCounts[key] = count + 1;
-    window.setTimeout(function () { fn(); }, 2500);
+    if (renderRetryTimers[key]) window.clearTimeout(renderRetryTimers[key]);
+    renderRetryTimers[key] = window.setTimeout(function () {
+      renderRetryTimers[key] = 0;
+      fn();
+    }, Math.min(8000, 2500 * count));
+  }
+
+  let appsLoadFailed = false;
+  let appsLoadError = "";
+
+  // 首屏占位和失败提示共用一个带「重试」按钮的提示框：运行时真的起不来时，
+  // 用户不必等自动重试跑完，也不会没有任何可点的入口。
+  function appsNoticeHTML(title, note, detail) {
+    return '<div class="empty"><b>' + escapeHTML(title) + '</b>' + escapeHTML(note) +
+      (detail ? '<div class="apps-notice-error">' + escapeHTML(detail) + '</div>' : '') +
+      '<div class="empty-actions"><button type="button" class="btn small ghost" data-apps-retry>重试</button></div>' +
+      '</div>';
+  }
+  function wireAppsRetry(body) {
+    const btn = body.querySelector("[data-apps-retry]");
+    if (!btn) return;
+    btn.onclick = function () {
+      cancelRenderRetry("apps");
+      renderApps();
+    };
+  }
+  function appsRetryNote() {
+    const count = renderRetryCounts.apps || 0;
+    if (count >= renderRetryLimit) {
+      return "自动重试已到上限（" + renderRetryLimit + " 次）。随包供应商运行时还没起来，可以点「重试」再试一次，或稍后重新打开窗口。";
+    }
+    const wait = Math.round(Math.min(8000, 2500 * (count - 1)) / 1000);
+    return "随包供应商运行时还没就绪，第 " + count + " 次自动重试约 " + wait + " 秒后开始，也可以直接点「重试」。";
   }
 
   function activityForAccount(provider, accountKey) {
@@ -6306,21 +6355,33 @@ import { populateProviderIcon, providerIconSpec } from "./assets/provider-icons.
   async function renderApps() {
     const body = document.getElementById("apps-body");
     if (!body.dataset.loaded) {
-      body.innerHTML = '<div class="empty"><b>正在加载供应商…</b>首次打开需要启动随包供应商运行时，请稍候。</div>';
+      body.innerHTML = appsLoadFailed
+        ? appsNoticeHTML("暂时读不到供应商", appsRetryNote(), appsLoadError)
+        : appsNoticeHTML("正在加载供应商…", "首次打开需要启动随包供应商运行时，请稍候。", "");
+      wireAppsRetry(body);
     }
     let view;
     try {
       view = asJSON(await Bound.ProvidersList());
-      body.replaceChildren();
-      body.dataset.loaded = "1";
-    } catch (_) {
-      body.innerHTML = '<div class="empty"><b>无法读取供应商</b>供应商运行时尚未就绪，正在自动重试；也可点右上角刷新。</div>';
-      document.getElementById("apps-badge").textContent = "读取失败";
+    } catch (err) {
+      appsLoadFailed = true;
+      appsLoadError = String((err && err.message) || err || "");
       retryRenderOnce("apps", renderApps);
+      document.getElementById("apps-badge").textContent = "读取失败";
+      // 已经画出行时不要为一次刷新失败把列表清掉：保留旧数据，只标失败。
+      if (!body.dataset.loaded) {
+        body.innerHTML = appsNoticeHTML("暂时读不到供应商", appsRetryNote(), appsLoadError);
+        wireAppsRetry(body);
+      }
       return;
     }
-
-    await refreshActivityView();
+    appsLoadFailed = false;
+    appsLoadError = "";
+    cancelRenderRetry("apps");
+    body.replaceChildren();
+    body.dataset.loaded = "1";
+    // 今日活跃是附加信息，不挡首屏：先把行画出来，汇总一行随后补上。
+    refreshActivityView();
 
     const providers = (view && view.providers) || [];
     const errors = (view && view.plugin_errors) || [];
